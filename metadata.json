@@ -1,0 +1,8 @@
+{
+  "name": "Damas em movimento",
+  "description": "Damas em movimento — Self-Service Kiosk & Mobile Pickup",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

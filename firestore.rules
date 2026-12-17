@@ -1,0 +1,77 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // REGRAS DO FIRESTORE — DAMAS EM MOVIMENTO (app-damas-em-movimento)
+    // Otimizado para uso gratuito (Spark) — imagens WebP 1080x1080 leves no
+    // próprio Firestore, sem necessidade de Firebase Storage pago.
+    // =========================================================================
+
+    // Configurações visuais, textos do Site e credencial criptografada do Admin
+    match /configuracoes/{docId} {
+      allow read, write: if docId in ['geral', 'admin_auth'];
+    }
+
+    // Categorias de negócios da comunidade
+    match /categorias/{catId} {
+      allow read: if true;
+      allow write: if request.resource == null
+        || (request.resource.data.title is string
+            && request.resource.data.title.size() > 0
+            && request.resource.data.title.size() <= 80);
+    }
+
+    // Perfis públicos das marcas (exibidos na Vitrine Pública e busca interna)
+    match /marcas/{brandId} {
+      allow read: if true;
+      allow write: if request.resource == null
+        || (request.resource.data.brandName is string
+            && request.resource.data.brandName.size() > 0
+            && request.resource.data.brandName.size() <= 120);
+    }
+
+    // Cadastro privado das membras, códigos PIN e controle de mensalidade/Asaas
+    match /membros/{memberId} {
+      allow read, write: if true;
+    }
+
+    // Vitrine do Dia (cards com carrossel de até 5 imagens WebP 1080x1080, expiram em 24h)
+    match /vitrine_diaria/{postId} {
+      allow read: if true;
+      allow write: if request.resource == null
+        || (request.resource.data.memberId is string
+            && request.resource.data.images is list
+            && request.resource.data.images.size() <= 5);
+    }
+
+    // Eventos da comunidade
+    match /eventos/{eventId} {
+      allow read: if true;
+      allow write: if request.resource == null
+        || (request.resource.data.title is string
+            && request.resource.data.title.size() > 0
+            && request.resource.data.title.size() <= 160);
+    }
+
+    // Lista de interesse nos eventos
+    match /eventos_interesses/{interestId} {
+      allow read, write: if true;
+    }
+
+    // Pré-cadastros externos ("Quero fazer parte") e Indicações de membras ("Quero indicar alguém")
+    match /pre_cadastros/{preRegId} {
+      allow read: if true;
+      allow write: if request.resource == null
+        || (request.resource.data.origin in ['externo', 'indicacao']
+            && request.resource.data.name is string
+            && request.resource.data.name.size() > 0
+            && request.resource.data.name.size() <= 120);
+    }
+
+    // Bloqueia qualquer outra coleção desconhecida
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

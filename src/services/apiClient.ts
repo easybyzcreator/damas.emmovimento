@@ -1,0 +1,222 @@
+/**
+ * API client holding Bearer session tokens strictly in JS memory (never localStorage/sessionStorage).
+ */
+
+let adminBearerToken: string | null = null;
+let memberBearerToken: string | null = null;
+
+export function setAdminToken(token: string | null) {
+  adminBearerToken = token;
+}
+
+export function getAdminToken(): string | null {
+  return adminBearerToken;
+}
+
+export function setMemberToken(token: string | null) {
+  memberBearerToken = token;
+}
+
+export function getMemberToken(): string | null {
+  return memberBearerToken;
+}
+
+export class ApiError extends Error {
+  status: number;
+  data?: any;
+
+  constructor(message: string, status: number, data?: any) {
+    super(message);
+    this.status = status;
+    this.data = data;
+  }
+}
+
+async function requestJson<T>(
+  url: string,
+  options: RequestInit = {},
+  authRole?: 'admin' | 'member'
+): Promise<T> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((options.headers as Record<string, string>) || {}),
+  };
+
+  if (authRole === 'admin' && adminBearerToken) {
+    headers.Authorization = `Bearer ${adminBearerToken}`;
+  } else if (authRole === 'member' && memberBearerToken) {
+    headers.Authorization = `Bearer ${memberBearerToken}`;
+  }
+
+  const response = await fetch(url, {
+    ...options,
+    headers,
+  });
+
+  let payload: any = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok) {
+    throw new ApiError(
+      payload?.error || `Erro na requisição (${response.status})`,
+      response.status,
+      payload
+    );
+  }
+
+  return payload as T;
+}
+
+export const api = {
+  // Public
+  publicPreRegister: (data: Record<string, unknown>) =>
+    requestJson<{ ok: boolean; id: string }>('/api/public/pre-register', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
+  // Admin auth
+  adminAuthStatus: () =>
+    requestJson<{ configured: boolean; source: string }>('/api/auth/admin/status'),
+  adminClaim: (password: string) =>
+    requestJson<{ token: string }>('/api/auth/admin/claim', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
+  adminLogin: (password: string) =>
+    requestJson<{ token: string }>('/api/auth/admin/login', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
+  adminChangePassword: (newPassword: string) =>
+    requestJson<{ ok: boolean }>(
+      '/api/auth/admin/change-password',
+      { method: 'POST', body: JSON.stringify({ newPassword }) },
+      'admin'
+    ),
+
+  // Member auth & club
+  memberLogin: (whatsapp: string, accessCode: string) =>
+    requestJson<{ token: string; member: any }>('/api/auth/member/login', {
+      method: 'POST',
+      body: JSON.stringify({ whatsapp, accessCode }),
+    }),
+  clubFeed: () => requestJson<any>('/api/club/feed', { method: 'GET' }, 'member'),
+  clubSaveDailyPost: (text: string, images: string[]) =>
+    requestJson<{ post: any }>(
+      '/api/club/daily-post',
+      { method: 'POST', body: JSON.stringify({ text, images }) },
+      'member'
+    ),
+  clubDeleteDailyPost: () =>
+    requestJson<{ ok: boolean }>('/api/club/daily-post', { method: 'DELETE' }, 'member'),
+  clubSaveMyBrand: (data: Record<string, unknown>) =>
+    requestJson<{ brand: any }>(
+      '/api/club/my-brand',
+      { method: 'PUT', body: JSON.stringify(data) },
+      'member'
+    ),
+  clubToggleEventInterest: (eventId: string, note?: string) =>
+    requestJson<{ interested: boolean }>(
+      `/api/club/events/${encodeURIComponent(eventId)}/interest`,
+      { method: 'POST', body: JSON.stringify({ note: note || '' }) },
+      'member'
+    ),
+  clubSubmitReferral: (data: Record<string, unknown>) =>
+    requestJson<{ ok: boolean; id: string }>(
+      '/api/club/referrals',
+      { method: 'POST', body: JSON.stringify(data) },
+      'member'
+    ),
+
+  // Admin resources
+  adminDashboard: () => requestJson<any>('/api/admin/dashboard', { method: 'GET' }, 'admin'),
+  adminCreateMember: (data: Record<string, unknown>) =>
+    requestJson<{ member: any; brand: any }>(
+      '/api/admin/members',
+      { method: 'POST', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminUpdateMember: (memberId: string, data: Record<string, unknown>) =>
+    requestJson<{ member: any; brand: any }>(
+      `/api/admin/members/${encodeURIComponent(memberId)}`,
+      { method: 'PATCH', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminDeleteMember: (memberId: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/members/${encodeURIComponent(memberId)}`,
+      { method: 'DELETE' },
+      'admin'
+    ),
+  adminApprovePreReg: (id: string) =>
+    requestJson<{ member: any; brand: any }>(
+      `/api/admin/pre-registrations/${encodeURIComponent(id)}/approve`,
+      { method: 'POST' },
+      'admin'
+    ),
+  adminUpdatePreReg: (id: string, status: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/pre-registrations/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify({ status }) },
+      'admin'
+    ),
+  adminDeletePreReg: (id: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/pre-registrations/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      'admin'
+    ),
+  adminDeleteDailyPost: (postId: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/daily-posts/${encodeURIComponent(postId)}`,
+      { method: 'DELETE' },
+      'admin'
+    ),
+  adminCreateEvent: (data: Record<string, unknown>) =>
+    requestJson<{ event: any }>(
+      '/api/admin/events',
+      { method: 'POST', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminUpdateEvent: (eventId: string, data: Record<string, unknown>) =>
+    requestJson<{ event: any }>(
+      `/api/admin/events/${encodeURIComponent(eventId)}`,
+      { method: 'PATCH', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminDeleteEvent: (eventId: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/events/${encodeURIComponent(eventId)}`,
+      { method: 'DELETE' },
+      'admin'
+    ),
+  adminDeleteInterest: (interestId: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/event-interests/${encodeURIComponent(interestId)}`,
+      { method: 'DELETE' },
+      'admin'
+    ),
+  adminSaveCategory: (data: Record<string, unknown>) =>
+    requestJson<{ category: any }>(
+      '/api/admin/categories',
+      { method: 'POST', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminDeleteCategory: (id: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/categories/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      'admin'
+    ),
+  adminSaveSettings: (data: Record<string, unknown>) =>
+    requestJson<{ settings: any }>(
+      '/api/admin/settings',
+      { method: 'PUT', body: JSON.stringify(data) },
+      'admin'
+    ),
+};

@@ -1,0 +1,1482 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import {
+  Lock,
+  Sparkles,
+  Search,
+  Calendar,
+  Store,
+  UserPlus,
+  LogOut,
+  Upload,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  MessageCircle,
+  Clock,
+  CheckCircle2,
+  MapPin,
+  Loader2,
+  Shuffle,
+  ArrowLeft,
+  ExternalLink,
+  ImagePlus,
+  Save,
+  X,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  AppRoute,
+  BrandProfile,
+  BusinessCategory,
+  CommunityEvent,
+  CommunitySettings,
+  DailyShowcasePost,
+  MemberSessionInfo,
+  ServiceMode,
+} from '../types';
+import { getBrandTheme } from '../utils/brandTheme';
+import { api, ApiError, getMemberToken, setMemberToken } from '../services/apiClient';
+import { compressToSquareWebP1080 } from '../utils/imageCompressor';
+import {
+  buildWhatsAppUrl,
+  formatDateTimeBR,
+  formatRemaining24h,
+  normalizeSearchText,
+} from '../utils/brDate';
+import { PreRegisterModal } from './PreRegisterModal';
+
+interface MembersClubProps {
+  settings: CommunitySettings;
+  categories: BusinessCategory[];
+  onNavigate: (route: AppRoute) => void;
+}
+
+type ClubTab = 'vitrine_dia' | 'colegas' | 'eventos' | 'minha_marca';
+
+const DailyPostCard: React.FC<{
+  post: DailyShowcasePost;
+  theme: ReturnType<typeof getBrandTheme>;
+  isOwn: boolean;
+}> = ({ post, theme, isOwn }) => {
+  const [slideIdx, setSlideIdx] = useState(0);
+  const images = post.images || [];
+  const safeIdx = Math.min(slideIdx, Math.max(0, images.length - 1));
+
+  const waUrl = buildWhatsAppUrl(
+    post.whatsapp,
+    `Oi ${post.ownerName}! Vi sua divulgação de hoje no Clube Damas em movimento e quero saber mais!`
+  );
+
+  return (
+    <article
+      className="rounded-3xl border backdrop-blur-xl overflow-hidden shadow-md flex flex-col"
+      style={{ backgroundColor: theme.cardBg, borderColor: isOwn ? theme.primary : theme.cardBorder }}
+    >
+      {/* Header */}
+      <div className="p-4 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <img
+            src={post.avatar || '/icon-192.png'}
+            alt={post.brandName}
+            className="w-11 h-11 rounded-full object-cover border shrink-0"
+            style={{ borderColor: theme.primary }}
+          />
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <h3 className="font-serif font-bold text-base truncate" style={{ color: theme.text }}>
+                {post.brandName}
+              </h3>
+              {isOwn && (
+                <span
+                  className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase"
+                  style={{ backgroundColor: theme.primaryTint18, color: theme.primary }}
+                >
+                  Seu post
+                </span>
+              )}
+            </div>
+            <p className="text-xs truncate" style={{ color: theme.textMuted }}>
+              {post.ownerName} · {post.categoryName || 'Comunidade'}
+            </p>
+          </div>
+        </div>
+
+        <span
+          className="px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 shrink-0 border"
+          style={{
+            backgroundColor: theme.primaryTint08,
+            borderColor: theme.primaryBorder,
+            color: theme.textMuted,
+          }}
+          title={`Publicado em ${formatDateTimeBR(post.createdAt)} (horário de Brasília)`}
+        >
+          <Clock size={11} style={{ color: theme.primary }} />
+          {formatRemaining24h(post.expiresAt)}
+        </span>
+      </div>
+
+      {/* Interactive Photo Carousel (up to 5 photos 1080x1080 WebP) */}
+      {images.length > 0 && (
+        <div className="relative aspect-square w-full bg-black/25 overflow-hidden select-none">
+          <img
+            src={images[safeIdx]}
+            alt={`${post.brandName} - foto ${safeIdx + 1}`}
+            className="w-full h-full object-cover"
+          />
+
+          {images.length > 1 && (
+            <>
+              <button
+                type="button"
+                aria-label="Foto anterior"
+                onClick={() => setSlideIdx((prev) => (prev === 0 ? images.length - 1 : prev - 1))}
+                className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/55 text-white flex items-center justify-center backdrop-blur-sm cursor-pointer active:scale-95"
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <button
+                type="button"
+                aria-label="Próxima foto"
+                onClick={() => setSlideIdx((prev) => (prev === images.length - 1 ? 0 : prev + 1))}
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/55 text-white flex items-center justify-center backdrop-blur-sm cursor-pointer active:scale-95"
+              >
+                <ChevronRight size={18} />
+              </button>
+
+              <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/60 text-white text-[11px] font-bold backdrop-blur-sm">
+                {safeIdx + 1} / {images.length}
+              </div>
+
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/45 backdrop-blur-sm">
+                {images.map((_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-label={`Ir para foto ${i + 1}`}
+                    onClick={() => setSlideIdx(i)}
+                    className="h-2 rounded-full transition-all cursor-pointer"
+                    style={{
+                      width: i === safeIdx ? 18 : 8,
+                      backgroundColor: i === safeIdx ? '#ffffff' : 'rgba(255,255,255,0.45)',
+                    }}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Text & WhatsApp CTA */}
+      <div className="p-4 space-y-3.5 flex-1 flex flex-col justify-between">
+        {post.text && (
+          <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: theme.text }}>
+            {post.text}
+          </p>
+        )}
+
+        <div
+          className="pt-3 border-t flex items-center justify-between gap-2"
+          style={{ borderColor: theme.primaryBorder }}
+        >
+          <span className="text-[11px]" style={{ color: theme.textMuted }}>
+            {formatDateTimeBR(post.updatedAt || post.createdAt)}
+          </span>
+          <a
+            href={waUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-transform active:scale-95"
+            style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+          >
+            <MessageCircle size={14} />
+            <span>Chamar no WhatsApp</span>
+          </a>
+        </div>
+      </div>
+    </article>
+  );
+};
+
+export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, onNavigate }) => {
+  const theme = getBrandTheme(settings);
+
+  // Login state
+  const [whatsappInput, setWhatsappInput] = useState('');
+  const [codeInput, setCodeInput] = useState('');
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [blockedInfo, setBlockedInfo] = useState<{ message: string; invoiceUrl?: string } | null>(null);
+
+  // Session & data
+  const [session, setSession] = useState<MemberSessionInfo | null>(null);
+  const [loadingFeed, setLoadingFeed] = useState(false);
+  const [activeTab, setActiveTab] = useState<ClubTab>('vitrine_dia');
+  const [dailyPosts, setDailyPosts] = useState<DailyShowcasePost[]>([]);
+  const [myDailyPost, setMyDailyPost] = useState<DailyShowcasePost | null>(null);
+  const [myBrand, setMyBrand] = useState<BrandProfile | null>(null);
+  const [events, setEvents] = useState<CommunityEvent[]>([]);
+  const [directoryBrands, setDirectoryBrands] = useState<BrandProfile[]>([]);
+
+  // Feed controls
+  const [sortOrder, setSortOrder] = useState<'recent' | 'random'>('recent');
+  const [randomSeed, setRandomSeed] = useState<number>(() => Math.random());
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [postText, setPostText] = useState('');
+  const [postImages, setPostImages] = useState<string[]>([]);
+  const [compressingImgs, setCompressingImgs] = useState(false);
+  const [savingPost, setSavingPost] = useState(false);
+
+  // Directory search
+  const [dirSearch, setDirSearch] = useState('');
+  const [dirCatId, setDirCatId] = useState('all');
+
+  // My Brand form
+  const [brandForm, setBrandForm] = useState({
+    brandName: '',
+    ownerName: '',
+    categoryId: categories[0]?.id || '',
+    servicesSummary: '',
+    keywordsText: '',
+    bio: '',
+    city: '',
+    serviceMode: 'ambos' as ServiceMode,
+    whatsapp: '',
+    instagram: '',
+    website: '',
+    logo: '/icon-512.png',
+  });
+  const [savingBrand, setSavingBrand] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+
+  // Referral modal
+  const [referralOpen, setReferralOpen] = useState(false);
+  const [togglingEventId, setTogglingEventId] = useState<string | null>(null);
+
+  const loadClubFeed = useCallback(async () => {
+    setLoadingFeed(true);
+    try {
+      const data = await api.clubFeed();
+      setSession(data.member);
+      setDailyPosts(data.dailyPosts || []);
+      setMyDailyPost(data.myDailyPost || null);
+      setMyBrand(data.myBrand || null);
+      setEvents(data.events || []);
+      setDirectoryBrands(data.directoryBrands || []);
+
+      if (data.myDailyPost) {
+        setPostText(data.myDailyPost.text || '');
+        setPostImages(data.myDailyPost.images || []);
+      } else {
+        setPostText('');
+        setPostImages([]);
+      }
+
+      if (data.myBrand) {
+        setBrandForm({
+          brandName: data.myBrand.brandName || '',
+          ownerName: data.myBrand.ownerName || data.member?.name || '',
+          categoryId: data.myBrand.categoryId || categories[0]?.id || '',
+          servicesSummary: data.myBrand.servicesSummary || '',
+          keywordsText: (data.myBrand.keywords || []).join(', '),
+          bio: data.myBrand.bio || '',
+          city: data.myBrand.city || '',
+          serviceMode: data.myBrand.serviceMode || 'ambos',
+          whatsapp: data.myBrand.whatsapp || data.member?.whatsapp || '',
+          instagram: data.myBrand.instagram || '',
+          website: data.myBrand.website || '',
+          logo: data.myBrand.logo || '/icon-512.png',
+        });
+      }
+    } catch (err: any) {
+      if (err instanceof ApiError && err.status === 401) {
+        setMemberToken(null);
+        setSession(null);
+      } else {
+        toast.error(err?.message || 'Erro ao carregar dados do Clube.');
+      }
+    } finally {
+      setLoadingFeed(false);
+    }
+  }, [categories]);
+
+  useEffect(() => {
+    if (getMemberToken()) {
+      loadClubFeed();
+    }
+  }, [loadClubFeed]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBlockedInfo(null);
+    if (!whatsappInput.trim() || !codeInput.trim()) {
+      toast.error('Informe seu WhatsApp com DDD e o código de acesso.');
+      return;
+    }
+    setLoggingIn(true);
+    try {
+      const res = await api.memberLogin(whatsappInput.trim(), codeInput.trim());
+      setMemberToken(res.token);
+      setSession(res.member);
+      toast.success(`Bem-vinda de volta, ${res.member.name}!`);
+      await loadClubFeed();
+    } catch (err: any) {
+      if (err instanceof ApiError && err.status === 403) {
+        setBlockedInfo({
+          message: err.message,
+          invoiceUrl: err.data?.invoiceUrl || '',
+        });
+      } else {
+        toast.error(err?.message || 'WhatsApp ou código inválidos.');
+      }
+    } finally {
+      setLoggingIn(false);
+    }
+  };
+
+  const handleLogout = () => {
+    setMemberToken(null);
+    setSession(null);
+    setCodeInput('');
+    toast.success('Você saiu do Clube com segurança.');
+  };
+
+  const handleSelectDailyPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const remainingSlots = 5 - postImages.length;
+    if (remainingSlots <= 0) {
+      toast.error('Você já atingiu o limite de 5 fotos na Vitrine do Dia.');
+      return;
+    }
+
+    const filesToProcess = files.slice(0, remainingSlots);
+    if (files.length > remainingSlots) {
+      toast.info(`Apenas ${remainingSlots} foto(s) adicionada(s) para respeitar o limite de 5.`);
+    }
+
+    setCompressingImgs(true);
+    try {
+      const compressedList: string[] = [];
+      for (const file of filesToProcess) {
+        const res = await compressToSquareWebP1080(file);
+        compressedList.push(res.dataUrl);
+      }
+      setPostImages((prev) => [...prev, ...compressedList].slice(0, 5));
+      toast.success(
+        `${compressedList.length} ${compressedList.length === 1 ? 'foto otimizada' : 'fotos otimizadas'} em 1080×1080 WebP!`
+      );
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao otimizar imagem.');
+    } finally {
+      setCompressingImgs(false);
+    }
+  };
+
+  const handlePublishDailyPost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (postImages.length === 0 && !postText.trim()) {
+      toast.error('Adicione pelo menos 1 foto ou escreva um texto para divulgar.');
+      return;
+    }
+    setSavingPost(true);
+    try {
+      await api.clubSaveDailyPost(postText.trim(), postImages);
+      toast.success('Sua Vitrine do Dia está no ar por 24 horas!');
+      setComposerOpen(false);
+      await loadClubFeed();
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao publicar na Vitrine do Dia.');
+    } finally {
+      setSavingPost(false);
+    }
+  };
+
+  const handleDeleteDailyPost = async () => {
+    setSavingPost(true);
+    try {
+      await api.clubDeleteDailyPost();
+      setPostText('');
+      setPostImages([]);
+      setComposerOpen(false);
+      toast.success('Publicação removida da Vitrine do Dia.');
+      await loadClubFeed();
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao remover publicação.');
+    } finally {
+      setSavingPost(false);
+    }
+  };
+
+  const handleToggleEventInterest = async (eventId: string) => {
+    setTogglingEventId(eventId);
+    try {
+      const res = await api.clubToggleEventInterest(eventId);
+      setEvents((prev) =>
+        prev.map((ev) =>
+          ev.id === eventId
+            ? {
+                ...ev,
+                userInterested: res.interested,
+                interestCount: Math.max(0, (ev.interestCount || 0) + (res.interested ? 1 : -1)),
+              }
+            : ev
+        )
+      );
+      toast.success(
+        res.interested
+          ? 'Seu nome foi adicionado à lista de interesse do evento!'
+          : 'Interesse removido da lista.'
+      );
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao atualizar interesse.');
+    } finally {
+      setTogglingEventId(null);
+    }
+  };
+
+  const handleUploadBrandLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingLogo(true);
+    try {
+      const res = await compressToSquareWebP1080(file, 175_000);
+      setBrandForm((prev) => ({ ...prev, logo: res.dataUrl }));
+      toast.success(`Imagem otimizada em 1080×1080 WebP (${res.sizeKb} KB)!`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao processar imagem.');
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
+  const handleSaveMyBrand = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!brandForm.brandName.trim()) {
+      toast.error('Informe o nome da sua marca.');
+      return;
+    }
+    setSavingBrand(true);
+    try {
+      await api.clubSaveMyBrand({
+        brandName: brandForm.brandName.trim(),
+        ownerName: brandForm.ownerName.trim(),
+        categoryId: brandForm.categoryId,
+        servicesSummary: brandForm.servicesSummary.trim(),
+        keywords: brandForm.keywordsText,
+        bio: brandForm.bio.trim(),
+        city: brandForm.city.trim(),
+        serviceMode: brandForm.serviceMode,
+        whatsapp: brandForm.whatsapp.trim(),
+        instagram: brandForm.instagram.trim(),
+        website: brandForm.website.trim(),
+        logo: brandForm.logo,
+      });
+      toast.success('Perfil da sua marca atualizado na Vitrine Pública!');
+      await loadClubFeed();
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao salvar marca.');
+    } finally {
+      setSavingBrand(false);
+    }
+  };
+
+  const orderedPosts = useMemo(() => {
+    const list = [...dailyPosts];
+    if (sortOrder === 'random') {
+      // Deterministic shuffle using randomSeed so toggling "Aleatório" gives fair visibility
+      return list.sort((a, b) => {
+        const ha = Math.sin(a.id.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) * randomSeed * 1000);
+        const hb = Math.sin(b.id.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) * randomSeed * 1000);
+        return ha - hb;
+      });
+    }
+    return list.sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
+  }, [dailyPosts, sortOrder, randomSeed]);
+
+  const filteredDirectory = useMemo(() => {
+    const q = normalizeSearchText(dirSearch);
+    return directoryBrands.filter((brand) => {
+      if (dirCatId !== 'all' && brand.categoryId !== dirCatId) return false;
+      if (!q) return true;
+      const haystack = normalizeSearchText(
+        [
+          brand.brandName,
+          brand.ownerName,
+          brand.categoryName || '',
+          brand.servicesSummary || '',
+          brand.bio || '',
+          brand.city || '',
+          ...(brand.keywords || []),
+        ].join(' ')
+      );
+      return haystack.includes(q);
+    });
+  }, [directoryBrands, dirSearch, dirCatId]);
+
+  // --- UNAUTHENTICATED LOGIN GATE ---
+  if (!session) {
+    return (
+      <div className="flex-grow flex items-center justify-center p-4 min-h-[80vh]">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="w-full max-w-md rounded-3xl border backdrop-blur-xl p-7 sm:p-8 shadow-2xl space-y-6"
+          style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
+        >
+          <div className="text-center space-y-3">
+            <div
+              className="w-20 h-20 rounded-full mx-auto p-1 border-2 overflow-hidden shadow-lg"
+              style={{ borderColor: theme.primary, backgroundColor: theme.cardBgSolid }}
+            >
+              <img
+                src={settings.logo || '/icon-512.png'}
+                alt={settings.brandName}
+                className="w-full h-full object-cover rounded-full"
+              />
+            </div>
+            <div>
+              <span
+                className="text-[11px] font-bold uppercase tracking-[0.2em]"
+                style={{ color: theme.primary }}
+              >
+                Acesso Exclusivo · Membras
+              </span>
+              <h1 className="text-2xl font-serif font-bold mt-1" style={{ color: theme.brandText }}>
+                Clube {settings.brandName || 'Damas em movimento'}
+              </h1>
+              <p className="text-xs mt-1.5" style={{ color: theme.textMuted }}>
+                Entre com seu WhatsApp cadastrado e o código individual recebido da administração.
+              </p>
+            </div>
+          </div>
+
+          {blockedInfo && (
+            <div className="p-4 rounded-2xl border border-amber-400/50 bg-amber-500/15 space-y-2.5 text-center">
+              <p className="text-xs font-semibold" style={{ color: theme.text }}>
+                {blockedInfo.message}
+              </p>
+              {blockedInfo.invoiceUrl && (
+                <a
+                  href={blockedInfo.invoiceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider"
+                  style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                >
+                  <span>Regularizar Mensalidade</span>
+                  <ExternalLink size={13} />
+                </a>
+              )}
+            </div>
+          )}
+
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div>
+              <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                Seu WhatsApp (com DDD)
+              </label>
+              <input
+                type="tel"
+                required
+                value={whatsappInput}
+                onChange={(e) => setWhatsappInput(e.target.value)}
+                placeholder="(11) 99999-9999"
+                className="w-full px-4 py-3 rounded-xl border text-sm outline-none"
+                style={{
+                  backgroundColor: theme.inputBg,
+                  borderColor: theme.inputBorder,
+                  color: theme.inputText,
+                }}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                Seu Código de Acesso
+              </label>
+              <input
+                type="password"
+                required
+                value={codeInput}
+                onChange={(e) => setCodeInput(e.target.value)}
+                placeholder="Digite seu código individual"
+                className="w-full px-4 py-3 rounded-xl border text-sm outline-none tracking-widest"
+                style={{
+                  backgroundColor: theme.inputBg,
+                  borderColor: theme.inputBorder,
+                  color: theme.inputText,
+                }}
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loggingIn}
+              className="w-full py-3.5 rounded-2xl font-bold text-xs uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+            >
+              {loggingIn ? <Loader2 size={16} className="animate-spin" /> : <Lock size={15} />}
+              <span>Entrar no Clube</span>
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('vitrine')}
+            className="w-full py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            style={{ borderColor: theme.primaryBorder, color: theme.textMuted }}
+          >
+            <ArrowLeft size={14} />
+            <span>Voltar para a Vitrine Pública</span>
+          </button>
+        </motion.div>
+      </div>
+    );
+  }
+
+  // --- AUTHENTICATED CLUB PORTAL ---
+  const featuredEvent = events[0] || null;
+
+  return (
+    <div className="flex-grow flex flex-col w-full pb-24">
+      {/* Top Club Header */}
+      <header
+        className="sticky top-0 z-40 w-full backdrop-blur-xl border-b"
+        style={{ backgroundColor: theme.headerBg, borderColor: theme.primaryBorder }}
+      >
+        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src={myBrand?.logo || settings.logo || '/icon-192.png'}
+              alt={session.name}
+              className="w-10 h-10 rounded-full object-cover border shrink-0"
+              style={{ borderColor: theme.primary }}
+            />
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: theme.primary }}>
+                Clube das Membras
+              </p>
+              <h1 className="font-serif font-bold text-base truncate" style={{ color: theme.brandText }}>
+                Olá, {session.name.split(' ')[0]}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setReferralOpen(true)}
+              className="px-3 py-2 rounded-xl text-[11px] font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
+              style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+            >
+              <UserPlus size={14} />
+              <span className="hidden sm:inline">Indicar Alguém</span>
+              <span className="sm:hidden">Indicar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('vitrine')}
+              className="px-3 py-2 rounded-xl text-[11px] font-bold border cursor-pointer"
+              style={{ borderColor: theme.primaryBorder, color: theme.text }}
+            >
+              Vitrine
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sair"
+              className="p-2 rounded-xl border cursor-pointer"
+              style={{ borderColor: theme.primaryBorder, color: theme.textMuted }}
+            >
+              <LogOut size={15} />
+            </button>
+          </div>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="max-w-5xl mx-auto px-4 pb-2.5 flex items-center gap-2 overflow-x-auto">
+          {(
+            [
+              { id: 'vitrine_dia', label: `Vitrine do Dia (${dailyPosts.length})`, icon: Sparkles },
+              { id: 'colegas', label: `Buscar Colegas (${directoryBrands.length})`, icon: Search },
+              { id: 'eventos', label: `Eventos (${events.length})`, icon: Calendar },
+              { id: 'minha_marca', label: 'Minha Marca', icon: Store },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer border"
+                style={{
+                  backgroundColor: active ? theme.buttonBg : theme.cardBg,
+                  color: active ? theme.buttonContrast : theme.textMuted,
+                  borderColor: active ? theme.buttonBg : theme.primaryBorder,
+                }}
+              >
+                <Icon size={14} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      <main className="max-w-5xl mx-auto w-full px-4 pt-6 space-y-6">
+        {loadingFeed && (
+          <div className="py-12 flex flex-col items-center gap-3">
+            <Loader2 size={28} className="animate-spin" style={{ color: theme.primary }} />
+            <p className="text-xs" style={{ color: theme.textMuted }}>
+              Atualizando o Clube...
+            </p>
+          </div>
+        )}
+
+        {/* ==================== TAB 1: VITRINE DO DIA (24H) ==================== */}
+        {!loadingFeed && activeTab === 'vitrine_dia' && (
+          <div className="space-y-6">
+            {/* Event Highlight Banner when an event is active */}
+            {featuredEvent && (
+              <div
+                className="rounded-3xl border backdrop-blur-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md"
+                style={{ backgroundColor: theme.cardBg, borderColor: theme.primary }}
+              >
+                <div className="flex items-start gap-3">
+                  <div
+                    className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: theme.primaryTint18, color: theme.primary }}
+                  >
+                    <Calendar size={20} />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: theme.primary }}>
+                      Próximo Evento · {featuredEvent.dateBr} {featuredEvent.timeBr && `às ${featuredEvent.timeBr}`}
+                    </span>
+                    <h2 className="font-serif font-bold text-base sm:text-lg" style={{ color: theme.text }}>
+                      {featuredEvent.title}
+                    </h2>
+                    {featuredEvent.location && (
+                      <p className="text-xs mt-0.5" style={{ color: theme.textMuted }}>
+                        {featuredEvent.location}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={togglingEventId === featuredEvent.id}
+                    onClick={() => handleToggleEventInterest(featuredEvent.id)}
+                    className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center gap-1.5"
+                    style={{
+                      backgroundColor: featuredEvent.userInterested ? theme.primaryTint18 : theme.buttonBg,
+                      color: featuredEvent.userInterested ? theme.primary : theme.buttonContrast,
+                    }}
+                  >
+                    <CheckCircle2 size={14} />
+                    <span>{featuredEvent.userInterested ? 'Interesse Registrado' : 'Quero Participar'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('eventos')}
+                    className="px-3 py-2.5 rounded-xl border text-xs font-bold cursor-pointer"
+                    style={{ borderColor: theme.primaryBorder, color: theme.text }}
+                  >
+                    Detalhes
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* My Daily Showcase Action Box */}
+            <div
+              className="rounded-3xl border backdrop-blur-xl p-5 shadow-md space-y-4"
+              style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif font-bold text-lg" style={{ color: theme.brandText }}>
+                    {myDailyPost ? 'Sua Vitrine do Dia está no ar!' : 'Divulgue seu trabalho hoje'}
+                  </h2>
+                  <p className="text-xs mt-0.5" style={{ color: theme.textMuted }}>
+                    {myDailyPost
+                      ? `${myDailyPost.images.length}/5 fotos · ${formatRemaining24h(myDailyPost.expiresAt)} (some automaticamente após 24h)`
+                      : 'Publique até 5 imagens (1080×1080 otimizadas) + texto em um carrossel exclusivo por 24 horas.'}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setComposerOpen((v) => !v)}
+                    className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-sm"
+                    style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                  >
+                    <ImagePlus size={15} />
+                    <span>{composerOpen ? 'Fechar Editor' : myDailyPost ? 'Editar Minha Vitrine' : 'Publicar Agora'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <AnimatePresence>
+                {composerOpen && (
+                  <motion.form
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    onSubmit={handlePublishDailyPost}
+                    className="pt-4 border-t space-y-4 overflow-hidden"
+                    style={{ borderColor: theme.primaryBorder }}
+                  >
+                    {/* Image Upload Grid (max 5 images 1080x1080 WebP) */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold" style={{ color: theme.text }}>
+                          Imagens da Vitrine do Dia ({postImages.length}/5)
+                        </label>
+                        <span className="text-[11px]" style={{ color: theme.textMuted }}>
+                          Ajuste automático 1080×1080 WebP leve
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                        {postImages.map((img, idx) => (
+                          <div
+                            key={idx}
+                            className="relative aspect-square rounded-2xl overflow-hidden border group"
+                            style={{ borderColor: theme.primaryBorder }}
+                          >
+                            <img src={img} alt={`Foto ${idx + 1}`} className="w-full h-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() => setPostImages((prev) => prev.filter((_, i) => i !== idx))}
+                              aria-label="Remover foto"
+                              className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center shadow cursor-pointer"
+                            >
+                              <X size={13} />
+                            </button>
+                            <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/60 text-white text-[10px] font-bold">
+                              {idx + 1}
+                            </span>
+                          </div>
+                        ))}
+
+                        {postImages.length < 5 && (
+                          <label
+                            className="aspect-square rounded-2xl border-2 border-dashed flex flex-col items-center justify-center gap-1 cursor-pointer transition-opacity hover:opacity-80"
+                            style={{ borderColor: theme.primaryBorderStrong, color: theme.primary }}
+                          >
+                            {compressingImgs ? (
+                              <Loader2 size={20} className="animate-spin" />
+                            ) : (
+                              <>
+                                <Upload size={20} />
+                                <span className="text-[10px] font-bold uppercase text-center px-1">
+                                  Adicionar
+                                </span>
+                              </>
+                            )}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              multiple
+                              disabled={compressingImgs}
+                              onChange={handleSelectDailyPhotos}
+                              className="hidden"
+                            />
+                          </label>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                        Texto da sua divulgação de hoje
+                      </label>
+                      <textarea
+                        rows={4}
+                        maxLength={1500}
+                        value={postText}
+                        onChange={(e) => setPostText(e.target.value)}
+                        placeholder="Conte sua promoção do dia, horários disponíveis na agenda, novidades ou condições especiais para o grupo..."
+                        className="w-full px-4 py-3 rounded-2xl border text-sm outline-none resize-none"
+                        style={{
+                          backgroundColor: theme.inputBg,
+                          borderColor: theme.inputBorder,
+                          color: theme.inputText,
+                        }}
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {myDailyPost ? (
+                        <button
+                          type="button"
+                          disabled={savingPost}
+                          onClick={handleDeleteDailyPost}
+                          className="px-4 py-2.5 rounded-xl text-xs font-bold text-red-400 border border-red-400/40 flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Trash2 size={14} />
+                          <span>Apagar Publicação</span>
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={savingPost || compressingImgs}
+                        className="px-6 py-3 rounded-2xl text-xs font-bold uppercase tracking-widest shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                        style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                      >
+                        {savingPost && <Loader2 size={14} className="animate-spin" />}
+                        <span>{myDailyPost ? 'Salvar Alterações' : 'Publicar por 24h'}</span>
+                      </button>
+                    </div>
+                  </motion.form>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Feed Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-serif font-bold text-xl" style={{ color: theme.brandText }}>
+                Vitrine do Dia ({orderedPosts.length})
+              </h2>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSortOrder('recent')}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer"
+                  style={{
+                    backgroundColor: sortOrder === 'recent' ? theme.buttonBg : theme.cardBg,
+                    color: sortOrder === 'recent' ? theme.buttonContrast : theme.textMuted,
+                    borderColor: sortOrder === 'recent' ? theme.buttonBg : theme.primaryBorder,
+                  }}
+                >
+                  Mais Recentes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSortOrder('random');
+                    setRandomSeed(Math.random());
+                  }}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer"
+                  style={{
+                    backgroundColor: sortOrder === 'random' ? theme.buttonBg : theme.cardBg,
+                    color: sortOrder === 'random' ? theme.buttonContrast : theme.textMuted,
+                    borderColor: sortOrder === 'random' ? theme.buttonBg : theme.primaryBorder,
+                  }}
+                >
+                  <Shuffle size={13} />
+                  <span>Embaralhar</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Daily Showcase Cards */}
+            {orderedPosts.length === 0 ? (
+              <div
+                className="rounded-3xl border backdrop-blur-xl p-10 text-center space-y-2"
+                style={{ backgroundColor: theme.cardBg, borderColor: theme.primaryBorder }}
+              >
+                <p className="font-serif font-bold text-lg" style={{ color: theme.text }}>
+                  Nenhuma divulgação ativa nas últimas 24 horas.
+                </p>
+                <p className="text-xs" style={{ color: theme.textMuted }}>
+                  Seja a primeira do dia a compartilhar suas novidades e promoções com o grupo!
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {orderedPosts.map((post) => (
+                  <DailyPostCard
+                    key={post.id}
+                    post={post}
+                    theme={theme}
+                    isOwn={post.memberId === session.memberId}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ==================== TAB 2: BUSCAR COLEGAS ==================== */}
+        {!loadingFeed && activeTab === 'colegas' && (
+          <div className="space-y-5">
+            <div
+              className="rounded-3xl border backdrop-blur-xl p-5 space-y-3"
+              style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
+            >
+              <div>
+                <h2 className="font-serif font-bold text-xl" style={{ color: theme.brandText }}>
+                  Quem está no grupo e o que faz
+                </h2>
+                <p className="text-xs mt-0.5" style={{ color: theme.textMuted }}>
+                  Busque rapidamente pelo nome da colega, marca, produto ou serviço e chame no WhatsApp.
+                </p>
+              </div>
+
+              <div
+                className="flex items-center rounded-2xl border px-3.5"
+                style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder }}
+              >
+                <Search size={17} style={{ color: theme.primary }} />
+                <input
+                  type="text"
+                  value={dirSearch}
+                  onChange={(e) => setDirSearch(e.target.value)}
+                  placeholder="Digite um nome, marca ou serviço (ex: contadora, doces, Pilates...)"
+                  className="w-full px-3 py-3 text-sm bg-transparent outline-none"
+                  style={{ color: theme.inputText }}
+                />
+              </div>
+
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                <button
+                  type="button"
+                  onClick={() => setDirCatId('all')}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border cursor-pointer"
+                  style={{
+                    backgroundColor: dirCatId === 'all' ? theme.buttonBg : 'transparent',
+                    color: dirCatId === 'all' ? theme.buttonContrast : theme.textMuted,
+                    borderColor: theme.primaryBorder,
+                  }}
+                >
+                  Todas
+                </button>
+                {categories.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setDirCatId(cat.id)}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border cursor-pointer"
+                    style={{
+                      backgroundColor: dirCatId === cat.id ? theme.buttonBg : 'transparent',
+                      color: dirCatId === cat.id ? theme.buttonContrast : theme.textMuted,
+                      borderColor: theme.primaryBorder,
+                    }}
+                  >
+                    {cat.title}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredDirectory.map((brand) => {
+                const waUrl = buildWhatsAppUrl(
+                  brand.whatsapp,
+                  `Oi ${brand.ownerName}! Sou a ${session.name}, do grupo Damas em movimento, e encontrei seu contato no nosso Clube!`
+                );
+                return (
+                  <div
+                    key={brand.id}
+                    className="rounded-3xl border backdrop-blur-xl p-4 flex flex-col justify-between gap-3 shadow-sm"
+                    style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={brand.logo || '/icon-192.png'}
+                          alt={brand.brandName}
+                          className="w-14 h-14 rounded-2xl object-cover border shrink-0"
+                          style={{ borderColor: theme.primaryBorder }}
+                        />
+                        <div className="min-w-0">
+                          <h3 className="font-serif font-bold text-base truncate" style={{ color: theme.text }}>
+                            {brand.ownerName}
+                          </h3>
+                          <p className="text-xs font-semibold truncate" style={{ color: theme.primary }}>
+                            {brand.brandName}
+                          </p>
+                          <p className="text-[11px] truncate" style={{ color: theme.textMuted }}>
+                            {brand.categoryName}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="text-xs leading-relaxed line-clamp-3" style={{ color: theme.textMuted }}>
+                        {brand.servicesSummary || brand.bio || 'Membra ativa do Damas em movimento.'}
+                      </p>
+                      {brand.keywords?.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {brand.keywords.slice(0, 4).map((kw, idx) => (
+                            <span
+                              key={idx}
+                              className="px-2 py-0.5 rounded-md text-[10px] font-semibold border"
+                              style={{
+                                borderColor: theme.primaryBorder,
+                                backgroundColor: theme.primaryTint08,
+                                color: theme.text,
+                              }}
+                            >
+                              {kw}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5"
+                      style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                    >
+                      <MessageCircle size={14} />
+                      <span>Falar no WhatsApp</span>
+                    </a>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ==================== TAB 3: EVENTOS ==================== */}
+        {!loadingFeed && activeTab === 'eventos' && (
+          <div className="space-y-5">
+            <div>
+              <h2 className="font-serif font-bold text-2xl" style={{ color: theme.brandText }}>
+                Eventos da Comunidade
+              </h2>
+              <p className="text-xs mt-1" style={{ color: theme.textMuted }}>
+                Manifeste seu interesse em 1 clique — seu nome vai direto para a lista da organização.
+              </p>
+            </div>
+
+            {events.length === 0 ? (
+              <div
+                className="rounded-3xl border backdrop-blur-xl p-10 text-center space-y-2"
+                style={{ backgroundColor: theme.cardBg, borderColor: theme.primaryBorder }}
+              >
+                <p className="font-serif font-bold text-lg" style={{ color: theme.text }}>
+                  Nenhum evento aberto no momento.
+                </p>
+                <p className="text-xs" style={{ color: theme.textMuted }}>
+                  Assim que a administração anunciar o próximo encontro, ele aparecerá aqui!
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {events.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="rounded-3xl border backdrop-blur-xl overflow-hidden shadow-md flex flex-col"
+                    style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
+                  >
+                    {ev.image && (
+                      <div className="aspect-square max-h-64 w-full overflow-hidden">
+                        <img src={ev.image} alt={ev.title} className="w-full h-full object-cover" />
+                      </div>
+                    )}
+                    <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold" style={{ color: theme.primary }}>
+                            {ev.dateBr} {ev.timeBr ? `às ${ev.timeBr} (Brasília)` : ''}
+                          </span>
+                          <span className="text-[11px] font-semibold" style={{ color: theme.textMuted }}>
+                            {ev.interestCount || 0} interessada(s)
+                            {ev.maxSpots ? ` · ${ev.maxSpots} vagas` : ''}
+                          </span>
+                        </div>
+                        <h3 className="font-serif font-bold text-xl" style={{ color: theme.text }}>
+                          {ev.title}
+                        </h3>
+                        {ev.location && (
+                          <p className="text-xs flex items-center gap-1.5" style={{ color: theme.textMuted }}>
+                            <MapPin size={13} style={{ color: theme.primary }} />
+                            {ev.location}
+                          </p>
+                        )}
+                        {ev.priceInfo && (
+                          <p className="text-xs font-semibold" style={{ color: theme.primary }}>
+                            Investimento: {ev.priceInfo}
+                          </p>
+                        )}
+                        {ev.description && (
+                          <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: theme.textMuted }}>
+                            {ev.description}
+                          </p>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={togglingEventId === ev.id}
+                        onClick={() => handleToggleEventInterest(ev.id)}
+                        className="w-full py-3.5 rounded-2xl text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 cursor-pointer transition-all"
+                        style={{
+                          backgroundColor: ev.userInterested ? theme.primaryTint18 : theme.buttonBg,
+                          color: ev.userInterested ? theme.primary : theme.buttonContrast,
+                        }}
+                      >
+                        {togglingEventId === ev.id ? (
+                          <Loader2 size={15} className="animate-spin" />
+                        ) : (
+                          <CheckCircle2 size={15} />
+                        )}
+                        <span>
+                          {ev.userInterested ? 'Interesse Confirmado (Cancelar)' : 'Tenho Interesse · Entrar na Lista'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ==================== TAB 4: MINHA MARCA ==================== */}
+        {!loadingFeed && activeTab === 'minha_marca' && (
+          <form
+            onSubmit={handleSaveMyBrand}
+            className="rounded-3xl border backdrop-blur-xl p-6 sm:p-8 shadow-lg space-y-6 max-w-3xl mx-auto"
+            style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
+          >
+            <div>
+              <h2 className="font-serif font-bold text-2xl" style={{ color: theme.brandText }}>
+                Perfil da Minha Marca na Vitrine Pública
+              </h2>
+              <p className="text-xs mt-1" style={{ color: theme.textMuted }}>
+                Essas informações aparecem para clientes finais na Vitrine Pública e na busca interna do Clube.
+              </p>
+            </div>
+
+            {/* Brand Logo / Photo Upload 1080x1080 WebP */}
+            <div className="flex flex-col sm:flex-row items-center gap-5">
+              <div
+                className="w-28 h-28 rounded-3xl overflow-hidden border-2 shrink-0"
+                style={{ borderColor: theme.primary, backgroundColor: theme.cardBgSolid }}
+              >
+                <img src={brandForm.logo} alt="Logo da Marca" className="w-full h-full object-cover" />
+              </div>
+              <div className="space-y-2 text-center sm:text-left">
+                <label
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer shadow-sm"
+                  style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                >
+                  {uploadingLogo ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                  <span>Enviar Foto / Logo (1080×1080)</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingLogo}
+                    onChange={handleUploadBrandLogo}
+                    className="hidden"
+                  />
+                </label>
+                <p className="text-[11px]" style={{ color: theme.textMuted }}>
+                  O sistema recorta em 1080×1080 e converte para WebP super leve automaticamente.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                  Nome da Marca / Negócio *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={brandForm.brandName}
+                  onChange={(e) => setBrandForm({ ...brandForm, brandName: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                  Seu Nome
+                </label>
+                <input
+                  type="text"
+                  value={brandForm.ownerName}
+                  onChange={(e) => setBrandForm({ ...brandForm, ownerName: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                  Categoria
+                </label>
+                <select
+                  value={brandForm.categoryId}
+                  onChange={(e) => setBrandForm({ ...brandForm, categoryId: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                >
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id} style={{ color: '#111827', backgroundColor: '#ffffff' }}>
+                      {cat.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                  Formato de Atendimento
+                </label>
+                <select
+                  value={brandForm.serviceMode}
+                  onChange={(e) => setBrandForm({ ...brandForm, serviceMode: e.target.value as ServiceMode })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                >
+                  <option value="ambos" style={{ color: '#111827', backgroundColor: '#ffffff' }}>
+                    Presencial e Online
+                  </option>
+                  <option value="presencial" style={{ color: '#111827', backgroundColor: '#ffffff' }}>
+                    Somente Presencial
+                  </option>
+                  <option value="online" style={{ color: '#111827', backgroundColor: '#ffffff' }}>
+                    Somente Online
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                Resumo dos Produtos / Serviços
+              </label>
+              <input
+                type="text"
+                value={brandForm.servicesSummary}
+                onChange={(e) => setBrandForm({ ...brandForm, servicesSummary: e.target.value })}
+                placeholder="Ex: Bolos artesanais sob encomenda, doces finos e mesas de festas."
+                className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
+                style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                Palavras-chave de Busca (separe por vírgula)
+              </label>
+              <input
+                type="text"
+                value={brandForm.keywordsText}
+                onChange={(e) => setBrandForm({ ...brandForm, keywordsText: e.target.value })}
+                placeholder="Ex: bolo de casamento, brigadeiro gourmet, festa infantil, encomenda"
+                className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
+                style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+              />
+              <p className="text-[11px] mt-1" style={{ color: theme.textMuted }}>
+                Ajuda clientes e colegas a encontrarem você mesmo que não saibam o nome da sua marca.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                Sobre sua Marca / História
+              </label>
+              <textarea
+                rows={4}
+                value={brandForm.bio}
+                onChange={(e) => setBrandForm({ ...brandForm, bio: e.target.value })}
+                placeholder="Conte seus diferenciais, experiência e como as pessoas podem contratar você..."
+                className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none resize-none"
+                style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                  WhatsApp Comercial (com DDD)
+                </label>
+                <input
+                  type="tel"
+                  value={brandForm.whatsapp}
+                  onChange={(e) => setBrandForm({ ...brandForm, whatsapp: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                  Cidade / Bairro
+                </label>
+                <input
+                  type="text"
+                  value={brandForm.city}
+                  onChange={(e) => setBrandForm({ ...brandForm, city: e.target.value })}
+                  placeholder="Ex: Campinas - SP"
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                  Instagram
+                </label>
+                <input
+                  type="text"
+                  value={brandForm.instagram}
+                  onChange={(e) => setBrandForm({ ...brandForm, instagram: e.target.value })}
+                  placeholder="@suamarca"
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                  Site / Link Externo (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={brandForm.website}
+                  onChange={(e) => setBrandForm({ ...brandForm, website: e.target.value })}
+                  placeholder="https://suamarca.com.br"
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingBrand}
+              className="w-full py-3.5 rounded-2xl text-xs font-bold uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+            >
+              {savingBrand ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+              <span>Salvar Perfil da Minha Marca</span>
+            </button>
+          </form>
+        )}
+      </main>
+
+      {/* Referral Modal ("Quero indicar alguém") */}
+      <PreRegisterModal
+        open={referralOpen}
+        onClose={() => setReferralOpen(false)}
+        mode="indicacao"
+        settings={settings}
+        categories={categories}
+        referrerName={session.name}
+      />
+    </div>
+  );
+};

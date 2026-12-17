@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "Damas em movimento",
+  "short_name": "Damas em movimento",
+  "description": "Damas em movimento — Comunidade Feminina de Negócios e Vitrine de Marcas",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#161210",
+  "theme_color": "#161210",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

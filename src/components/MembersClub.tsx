@@ -23,6 +23,9 @@ import {
   ImagePlus,
   Save,
   X,
+  Instagram,
+  Globe,
+  Tag,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -39,12 +42,21 @@ import { getBrandTheme } from '../utils/brandTheme';
 import { api, ApiError, getMemberToken, setMemberToken } from '../services/apiClient';
 import { compressToSquareWebP1080 } from '../utils/imageCompressor';
 import {
+  buildInstagramUrl,
   buildWhatsAppUrl,
   formatDateTimeBR,
+  formatInstagramHandle,
   formatRemaining24h,
   normalizeSearchText,
+  sanitizeExternalUrl,
 } from '../utils/brDate';
 import { PreRegisterModal } from './PreRegisterModal';
+
+const SERVICE_MODE_LABELS: Record<string, string> = {
+  presencial: 'Presencial',
+  online: 'Online',
+  ambos: 'Presencial e Online',
+};
 
 interface MembersClubProps {
   settings: CommunitySettings;
@@ -227,9 +239,10 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
   const [compressingImgs, setCompressingImgs] = useState(false);
   const [savingPost, setSavingPost] = useState(false);
 
-  // Directory search
+  // Directory search & detail modal
   const [dirSearch, setDirSearch] = useState('');
   const [dirCatId, setDirCatId] = useState('all');
+  const [selectedDirectoryBrand, setSelectedDirectoryBrand] = useState<BrandProfile | null>(null);
 
   // My Brand form
   const [brandForm, setBrandForm] = useState({
@@ -499,23 +512,35 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
 
   const filteredDirectory = useMemo(() => {
     const q = normalizeSearchText(dirSearch);
+    const terms = q ? q.split(/\s+/).filter(Boolean) : [];
     return directoryBrands.filter((brand) => {
       if (dirCatId !== 'all' && brand.categoryId !== dirCatId) return false;
-      if (!q) return true;
+      if (terms.length === 0) return true;
+      const liveCatTitle = categories.find((c) => c.id === brand.categoryId)?.title || '';
+      const serviceModeSearch =
+        brand.serviceMode === 'presencial'
+          ? 'presencial'
+          : brand.serviceMode === 'online'
+            ? 'online'
+            : 'presencial online ambos';
       const haystack = normalizeSearchText(
         [
           brand.brandName,
           brand.ownerName,
           brand.categoryName || '',
+          liveCatTitle,
           brand.servicesSummary || '',
           brand.bio || '',
           brand.city || '',
+          serviceModeSearch,
+          brand.instagram || '',
+          brand.website || '',
           ...(brand.keywords || []),
         ].join(' ')
       );
-      return haystack.includes(q);
+      return terms.every((term) => haystack.includes(term));
     });
-  }, [directoryBrands, dirSearch, dirCatId]);
+  }, [directoryBrands, categories, dirSearch, dirCatId]);
 
   // --- UNAUTHENTICATED LOGIN GATE ---
   if (!session) {
@@ -697,8 +722,8 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="max-w-5xl mx-auto px-4 pb-2.5 flex items-center gap-2 overflow-x-auto">
+        {/* Navigation Tabs — full responsive grid on mobile (no horizontal scrolling) */}
+        <div className="max-w-5xl mx-auto px-4 pb-2.5 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           {(
             [
               { id: 'vitrine_dia', label: `Vitrine do Dia (${dailyPosts.length})`, icon: Sparkles },
@@ -714,15 +739,15 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className="px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer border"
+                className="w-full sm:w-auto justify-center sm:justify-start px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer border"
                 style={{
                   backgroundColor: active ? theme.buttonBg : theme.cardBg,
                   color: active ? theme.buttonContrast : theme.textMuted,
                   borderColor: active ? theme.buttonBg : theme.primaryBorder,
                 }}
               >
-                <Icon size={14} />
-                <span>{tab.label}</span>
+                <Icon size={14} className="shrink-0" />
+                <span className="truncate">{tab.label}</span>
               </button>
             );
           })}
@@ -1014,7 +1039,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
         {!loadingFeed && activeTab === 'colegas' && (
           <div className="space-y-5">
             <div
-              className="rounded-3xl border backdrop-blur-xl p-5 space-y-3"
+              className="rounded-3xl border backdrop-blur-xl p-5 space-y-3.5"
               style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
             >
               <div>
@@ -1022,7 +1047,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                   Quem está no grupo e o que faz
                 </h2>
                 <p className="text-xs mt-0.5" style={{ color: theme.textMuted }}>
-                  Busque rapidamente pelo nome da colega, marca, produto ou serviço e chame no WhatsApp.
+                  Busque por nome, marca, palavra-chave, cidade, produto ou serviço e acesse todos os contatos.
                 </p>
               </div>
 
@@ -1030,116 +1055,268 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 className="flex items-center rounded-2xl border px-3.5"
                 style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder }}
               >
-                <Search size={17} style={{ color: theme.primary }} />
+                <Search size={17} className="shrink-0" style={{ color: theme.primary }} />
                 <input
                   type="text"
                   value={dirSearch}
                   onChange={(e) => setDirSearch(e.target.value)}
-                  placeholder="Digite um nome, marca ou serviço (ex: contadora, doces, Pilates...)"
+                  placeholder="Digite nome, marca, palavra-chave ou serviço (ex: marmitas, recrutamento, estética...)"
                   className="w-full px-3 py-3 text-sm bg-transparent outline-none"
                   style={{ color: theme.inputText }}
                 />
+                {dirSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setDirSearch('')}
+                    aria-label="Limpar busca"
+                    className="p-1.5 rounded-full cursor-pointer"
+                    style={{ color: theme.textMuted }}
+                  >
+                    <X size={15} />
+                  </button>
+                )}
               </div>
 
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              {/* Wrapped category filter buttons — zero horizontal scrollbar */}
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setDirCatId('all')}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-all"
                   style={{
                     backgroundColor: dirCatId === 'all' ? theme.buttonBg : 'transparent',
                     color: dirCatId === 'all' ? theme.buttonContrast : theme.textMuted,
-                    borderColor: theme.primaryBorder,
+                    borderColor: dirCatId === 'all' ? theme.buttonBg : theme.primaryBorder,
                   }}
                 >
-                  Todas
+                  Todas ({directoryBrands.length})
                 </button>
-                {categories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setDirCatId(cat.id)}
-                    className="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap border cursor-pointer"
-                    style={{
-                      backgroundColor: dirCatId === cat.id ? theme.buttonBg : 'transparent',
-                      color: dirCatId === cat.id ? theme.buttonContrast : theme.textMuted,
-                      borderColor: theme.primaryBorder,
-                    }}
-                  >
-                    {cat.title}
-                  </button>
-                ))}
+                {categories
+                  .filter((c) => c.active !== false)
+                  .map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setDirCatId(cat.id)}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-all"
+                      style={{
+                        backgroundColor: dirCatId === cat.id ? theme.buttonBg : 'transparent',
+                        color: dirCatId === cat.id ? theme.buttonContrast : theme.textMuted,
+                        borderColor: dirCatId === cat.id ? theme.buttonBg : theme.primaryBorder,
+                      }}
+                    >
+                      {cat.title}
+                    </button>
+                  ))}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredDirectory.map((brand) => {
-                const waUrl = buildWhatsAppUrl(
-                  brand.whatsapp,
-                  `Oi ${brand.ownerName}! Sou a ${session.name}, do grupo Damas em movimento, e encontrei seu contato no nosso Clube!`
-                );
-                return (
-                  <div
-                    key={brand.id}
-                    className="rounded-3xl border backdrop-blur-xl p-4 flex flex-col justify-between gap-3 shadow-sm"
-                    style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
+            {filteredDirectory.length === 0 ? (
+              <div
+                className="rounded-3xl border backdrop-blur-xl p-8 text-center space-y-3"
+                style={{ backgroundColor: theme.cardBg, borderColor: theme.primaryBorder }}
+              >
+                <p className="font-serif font-bold text-lg" style={{ color: theme.text }}>
+                  Nenhuma colega encontrada com esse filtro.
+                </p>
+                <p className="text-xs" style={{ color: theme.textMuted }}>
+                  Tente outra palavra-chave, serviço, cidade ou limpe os filtros para ver todas.
+                </p>
+                {(dirSearch || dirCatId !== 'all') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDirSearch('');
+                      setDirCatId('all');
+                    }}
+                    className="px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer"
+                    style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
                   >
-                    <div className="space-y-2.5">
-                      <div className="flex items-center gap-3">
-                        <img
-                          src={brand.logo || '/icon-192.png'}
-                          alt={brand.brandName}
-                          className="w-14 h-14 rounded-2xl object-cover border shrink-0"
-                          style={{ borderColor: theme.primaryBorder }}
-                        />
-                        <div className="min-w-0">
-                          <h3 className="font-serif font-bold text-base truncate" style={{ color: theme.text }}>
-                            {brand.ownerName}
-                          </h3>
-                          <p className="text-xs font-semibold truncate" style={{ color: theme.primary }}>
-                            {brand.brandName}
-                          </p>
-                          <p className="text-[11px] truncate" style={{ color: theme.textMuted }}>
-                            {brand.categoryName}
-                          </p>
+                    Limpar Filtros
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {filteredDirectory.map((brand) => {
+                  const waUrl = buildWhatsAppUrl(
+                    brand.whatsapp,
+                    `Oi ${brand.ownerName}! Sou a ${session.name}, do grupo Damas em movimento, e encontrei seu contato no nosso Clube!`
+                  );
+                  const instaUrl = buildInstagramUrl(brand.instagram);
+                  const siteUrl = sanitizeExternalUrl(brand.website);
+                  const hasBothSecondary = Boolean(instaUrl && siteUrl);
+                  const hasDistinctBio =
+                    Boolean(brand.bio?.trim()) &&
+                    brand.bio.trim() !== (brand.servicesSummary || '').trim();
+
+                  return (
+                    <article
+                      key={brand.id}
+                      onClick={() => setSelectedDirectoryBrand(brand)}
+                      className="rounded-3xl border backdrop-blur-xl p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-sm hover:shadow-lg transition-all cursor-pointer"
+                      style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center gap-3">
+                          <img
+                            src={brand.logo || '/icon-192.png'}
+                            alt={brand.brandName}
+                            className="w-16 h-16 rounded-2xl object-cover border shrink-0"
+                            style={{ borderColor: theme.primaryBorder }}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <h3
+                              className="font-playfair font-bold tracking-tight text-lg leading-tight truncate"
+                              style={{ color: theme.categoryText }}
+                            >
+                              {brand.brandName}
+                            </h3>
+                            <p className="text-xs font-bold truncate mt-0.5" style={{ color: theme.text }}>
+                              {brand.ownerName}
+                            </p>
+                            <p className="text-[11px] truncate" style={{ color: theme.textMuted }}>
+                              {brand.categoryName || 'Damas em movimento'}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                      <p className="text-xs leading-relaxed line-clamp-3" style={{ color: theme.textMuted }}>
-                        {brand.servicesSummary || brand.bio || 'Membra ativa do Damas em movimento.'}
-                      </p>
-                      {brand.keywords?.length > 0 && (
-                        <div className="flex flex-wrap gap-1">
-                          {brand.keywords.slice(0, 4).map((kw, idx) => (
+
+                        {/* City & Service Mode */}
+                        <div className="flex flex-wrap gap-1.5 text-[11px]" style={{ color: theme.textMuted }}>
+                          {brand.city && (
                             <span
-                              key={idx}
-                              className="px-2 py-0.5 rounded-md text-[10px] font-semibold border"
+                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border"
                               style={{
                                 borderColor: theme.primaryBorder,
-                                backgroundColor: theme.primaryTint08,
-                                color: theme.text,
+                                backgroundColor: theme.primaryTint05,
                               }}
                             >
-                              {kw}
+                              <MapPin size={11} style={{ color: theme.primary }} />
+                              {brand.city}
                             </span>
-                          ))}
+                          )}
+                          <span
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border"
+                            style={{
+                              borderColor: theme.primaryBorder,
+                              backgroundColor: theme.primaryTint05,
+                            }}
+                          >
+                            {SERVICE_MODE_LABELS[brand.serviceMode] || 'Presencial e Online'}
+                          </span>
                         </div>
-                      )}
-                    </div>
 
-                    <a
-                      href={waUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5"
-                      style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
-                    >
-                      <MessageCircle size={14} />
-                      <span>Falar no WhatsApp</span>
-                    </a>
-                  </div>
-                );
-              })}
-            </div>
+                        {/* Complete Services Summary & Full Bio */}
+                        <div className="space-y-2 text-xs leading-relaxed">
+                          {brand.servicesSummary && (
+                            <p className="font-medium whitespace-pre-line" style={{ color: theme.text }}>
+                              {brand.servicesSummary}
+                            </p>
+                          )}
+                          {hasDistinctBio && (
+                            <p className="whitespace-pre-line" style={{ color: theme.textMuted }}>
+                              {brand.bio}
+                            </p>
+                          )}
+                          {!brand.servicesSummary && !brand.bio && (
+                            <p style={{ color: theme.textMuted }}>Membra ativa do Damas em movimento.</p>
+                          )}
+                        </div>
+
+                        {/* Clickable Keywords */}
+                        {brand.keywords && brand.keywords.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {brand.keywords.map((kw, idx) => (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setDirSearch(kw);
+                                }}
+                                title={`Filtrar por "${kw}"`}
+                                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer hover:brightness-110 transition-all"
+                                style={{
+                                  borderColor: theme.primaryBorder,
+                                  backgroundColor: theme.primaryTint08,
+                                  color: theme.text,
+                                }}
+                              >
+                                <Tag size={10} style={{ color: theme.primary }} />
+                                <span>{kw}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Full Contact Actions (WhatsApp + Instagram + Website + Details) */}
+                      <div className="space-y-2 pt-2 border-t" style={{ borderColor: theme.primaryBorder }}>
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="w-full py-2.5 px-3 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm"
+                          style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                        >
+                          <MessageCircle size={14} />
+                          <span>Falar no WhatsApp</span>
+                        </a>
+
+                        {(instaUrl || siteUrl) && (
+                          <div className={`grid gap-2 ${hasBothSecondary ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                            {instaUrl && (
+                              <a
+                                href={instaUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="py-2 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 min-w-0"
+                                style={{
+                                  borderColor: theme.primaryBorderStrong,
+                                  color: theme.text,
+                                  backgroundColor: theme.primaryTint05,
+                                }}
+                              >
+                                <Instagram size={13} className="shrink-0" style={{ color: theme.primary }} />
+                                <span className="truncate">{formatInstagramHandle(brand.instagram)}</span>
+                              </a>
+                            )}
+                            {siteUrl && (
+                              <a
+                                href={siteUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="py-2 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5"
+                                style={{
+                                  borderColor: theme.primaryBorderStrong,
+                                  color: theme.text,
+                                  backgroundColor: theme.primaryTint05,
+                                }}
+                              >
+                                <Globe size={13} className="shrink-0" style={{ color: theme.primary }} />
+                                <span>Site / Link</span>
+                              </a>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="text-center pt-0.5">
+                          <span
+                            className="text-[10px] font-bold uppercase tracking-wider"
+                            style={{ color: theme.details }}
+                          >
+                            + Ver Ficha Completa
+                          </span>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
 
@@ -1467,6 +1644,197 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
           </form>
         )}
       </main>
+
+      {/* Colleague Complete Profile Modal (parity with Vitrine Pública) */}
+      <AnimatePresence>
+        {selectedDirectoryBrand && (
+          <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 overflow-y-auto">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setSelectedDirectoryBrand(null)}
+              className="fixed inset-0 bg-black/70 backdrop-blur-md"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 14 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.94, y: 14 }}
+              className="relative w-full max-w-md rounded-3xl border shadow-2xl overflow-hidden my-auto max-h-[92vh] overflow-y-auto"
+              style={{
+                backgroundColor: theme.modalBg,
+                borderColor: theme.primaryBorder,
+                color: theme.text,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setSelectedDirectoryBrand(null)}
+                aria-label="Fechar"
+                className="absolute top-4 right-4 z-10 w-9 h-9 rounded-full flex items-center justify-center cursor-pointer shadow-md"
+                style={{ backgroundColor: theme.cardBgSolid, color: theme.text }}
+              >
+                <X size={18} />
+              </button>
+
+              <div className="aspect-square w-full max-h-[300px] overflow-hidden bg-black/20">
+                <img
+                  src={selectedDirectoryBrand.logo || '/icon-512.png'}
+                  alt={selectedDirectoryBrand.brandName}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+
+              <div className="p-6 space-y-4">
+                <div>
+                  <span
+                    className="text-[11px] font-bold uppercase tracking-widest"
+                    style={{ color: theme.primary }}
+                  >
+                    {selectedDirectoryBrand.categoryName || 'Damas em movimento'}
+                  </span>
+                  <h3
+                    className="text-2xl font-playfair font-bold tracking-tight mt-0.5"
+                    style={{ color: theme.categoryText }}
+                  >
+                    {selectedDirectoryBrand.brandName}
+                  </h3>
+                  <p className="text-sm font-medium mt-0.5" style={{ color: theme.textMuted }}>
+                    por <strong style={{ color: theme.text }}>{selectedDirectoryBrand.ownerName}</strong>
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2 text-xs" style={{ color: theme.textMuted }}>
+                  {selectedDirectoryBrand.city && (
+                    <span
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border"
+                      style={{ borderColor: theme.primaryBorder, backgroundColor: theme.primaryTint05 }}
+                    >
+                      <MapPin size={13} style={{ color: theme.primary }} />
+                      {selectedDirectoryBrand.city}
+                    </span>
+                  )}
+                  <span
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border"
+                    style={{ borderColor: theme.primaryBorder, backgroundColor: theme.primaryTint05 }}
+                  >
+                    {SERVICE_MODE_LABELS[selectedDirectoryBrand.serviceMode] || 'Presencial e Online'}
+                  </span>
+                </div>
+
+                {selectedDirectoryBrand.servicesSummary && (
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider mb-1" style={{ color: theme.primary }}>
+                      O que oferece
+                    </h4>
+                    <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: theme.text }}>
+                      {selectedDirectoryBrand.servicesSummary}
+                    </p>
+                  </div>
+                )}
+
+                {selectedDirectoryBrand.bio && (
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider mb-1" style={{ color: theme.primary }}>
+                      Sobre a marca
+                    </h4>
+                    <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: theme.textMuted }}>
+                      {selectedDirectoryBrand.bio}
+                    </p>
+                  </div>
+                )}
+
+                {selectedDirectoryBrand.keywords && selectedDirectoryBrand.keywords.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {selectedDirectoryBrand.keywords.map((kw, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          setDirSearch(kw);
+                          setSelectedDirectoryBrand(null);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border cursor-pointer"
+                        style={{
+                          backgroundColor: theme.primaryTint08,
+                          borderColor: theme.primaryBorder,
+                          color: theme.text,
+                        }}
+                      >
+                        <Tag size={11} style={{ color: theme.primary }} />
+                        {kw}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="pt-3 flex flex-col gap-2.5">
+                  <a
+                    href={buildWhatsAppUrl(
+                      selectedDirectoryBrand.whatsapp,
+                      `Oi ${selectedDirectoryBrand.ownerName}! Sou a ${session.name}, do grupo Damas em movimento, e encontrei seu contato no nosso Clube!`
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-3.5 px-5 rounded-full font-bold text-xs uppercase tracking-widest shadow-lg flex items-center justify-center gap-2"
+                    style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                  >
+                    <MessageCircle size={16} />
+                    <span>Chamar no WhatsApp</span>
+                  </a>
+
+                  {(buildInstagramUrl(selectedDirectoryBrand.instagram) ||
+                    sanitizeExternalUrl(selectedDirectoryBrand.website)) && (
+                    <div
+                      className={`grid gap-2.5 ${
+                        buildInstagramUrl(selectedDirectoryBrand.instagram) &&
+                        sanitizeExternalUrl(selectedDirectoryBrand.website)
+                          ? 'grid-cols-2'
+                          : 'grid-cols-1'
+                      }`}
+                    >
+                      {buildInstagramUrl(selectedDirectoryBrand.instagram) && (
+                        <a
+                          href={buildInstagramUrl(selectedDirectoryBrand.instagram)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="py-2.5 px-4 rounded-full border text-xs font-bold flex items-center justify-center gap-1.5 min-w-0"
+                          style={{
+                            borderColor: theme.primaryBorderStrong,
+                            color: theme.text,
+                            backgroundColor: theme.primaryTint05,
+                          }}
+                        >
+                          <Instagram size={14} className="shrink-0" style={{ color: theme.primary }} />
+                          <span className="truncate">
+                            {formatInstagramHandle(selectedDirectoryBrand.instagram)}
+                          </span>
+                        </a>
+                      )}
+                      {sanitizeExternalUrl(selectedDirectoryBrand.website) && (
+                        <a
+                          href={sanitizeExternalUrl(selectedDirectoryBrand.website)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="py-2.5 px-4 rounded-full border text-xs font-bold flex items-center justify-center gap-1.5"
+                          style={{
+                            borderColor: theme.primaryBorderStrong,
+                            color: theme.text,
+                            backgroundColor: theme.primaryTint05,
+                          }}
+                        >
+                          <Globe size={14} className="shrink-0" style={{ color: theme.primary }} />
+                          <span>Site / Link</span>
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Referral Modal ("Quero indicar alguém") */}
       <PreRegisterModal

@@ -193,11 +193,21 @@ function sanitizeExternalUrl(raw?: string): string {
 }
 
 // --- Session & Crypto Helpers ---
-// Uses process.env.SESSION_SECRET when configured (recommended for multi-instance Vercel),
-// otherwise falls back to an ephemeral cryptographic random secret in memory.
-const SESSION_SECRET =
-  (process.env.SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+// Uses persistent SHA-256 hashed 256-bit opaque session tokens stored in Firestore
+// (unforgeable even if Firestore is read, and 100% immune to Vercel serverless cold starts
+// and multi-instance scaling), plus optional stateless HMAC support if SESSION_SECRET is set.
+const ENV_SESSION_SECRET = (process.env.SESSION_SECRET || '').trim();
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const MAX_ACTIVE_SESSIONS = 8;
+
+interface StoredSession {
+  hash: string;
+  exp: number;
+}
+
+function sha256Hex(value: string): string {
+  return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
+}
 
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -230,26 +240,74 @@ interface SessionPayload {
   exp: number;
 }
 
-function signSessionToken(payload: Omit<SessionPayload, 'exp'>): string {
-  const fullPayload: SessionPayload = {
-    ...payload,
-    exp: Date.now() + SESSION_TTL_MS,
-  };
-  const encoded = Buffer.from(JSON.stringify(fullPayload), 'utf8').toString('base64url');
-  const sig = crypto
-    .createHmac('sha256', SESSION_SECRET)
-    .update(encoded)
-    .digest('base64url');
-  return `${encoded}.${sig}`;
+function pruneAndAppendSession(
+  existing: unknown,
+  tokenHash: string,
+  exp: number
+): StoredSession[] {
+  const now = Date.now();
+  const valid: StoredSession[] = Array.isArray(existing)
+    ? existing.filter(
+        (s): s is StoredSession =>
+          Boolean(s) &&
+          typeof s === 'object' &&
+          typeof (s as StoredSession).hash === 'string' &&
+          typeof (s as StoredSession).exp === 'number' &&
+          (s as StoredSession).exp > now
+      )
+    : [];
+  valid.push({ hash: tokenHash, exp });
+  return valid.slice(-MAX_ACTIVE_SESSIONS);
 }
 
-function verifySessionToken(token: string): SessionPayload | null {
-  if (!token || typeof token !== 'string') return null;
+function hasValidSessionHash(sessions: unknown, rawToken: string): StoredSession | null {
+  if (!Array.isArray(sessions) || !rawToken) return null;
+  const candidateHash = sha256Hex(rawToken);
+  const now = Date.now();
+  for (const s of sessions) {
+    if (
+      s &&
+      typeof s === 'object' &&
+      typeof (s as StoredSession).hash === 'string' &&
+      typeof (s as StoredSession).exp === 'number' &&
+      (s as StoredSession).exp > now &&
+      safeEqualStrings((s as StoredSession).hash, candidateHash)
+    ) {
+      return s as StoredSession;
+    }
+  }
+  return null;
+}
+
+async function createAdminSessionToken(): Promise<string> {
+  const rawToken = `a1.${crypto.randomBytes(32).toString('base64url')}`;
+  const exp = Date.now() + SESSION_TTL_MS;
+  const authRef = doc(db, 'configuracoes', 'admin_auth');
+  const existingSnap = await getDoc(authRef);
+  const existingSessions = existingSnap.exists() ? existingSnap.data()?.activeSessions : [];
+  const nextSessions = pruneAndAppendSession(existingSessions, sha256Hex(rawToken), exp);
+  await setDoc(authRef, { activeSessions: nextSessions }, { merge: true });
+  return rawToken;
+}
+
+async function createMemberSessionToken(
+  memberId: string,
+  existingSessions: unknown
+): Promise<string> {
+  const rawToken = `m1.${memberId}.${crypto.randomBytes(32).toString('base64url')}`;
+  const exp = Date.now() + SESSION_TTL_MS;
+  const nextSessions = pruneAndAppendSession(existingSessions, sha256Hex(rawToken), exp);
+  await updateDoc(doc(db, 'membros', memberId), { activeSessions: nextSessions });
+  return rawToken;
+}
+
+function verifyLegacyHmacToken(token: string): SessionPayload | null {
+  if (!ENV_SESSION_SECRET || !token || typeof token !== 'string') return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
   const expectedSig = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', ENV_SESSION_SECRET)
     .update(encoded)
     .digest('base64url');
   if (!safeEqualStrings(sig, expectedSig)) return null;
@@ -361,32 +419,94 @@ interface AuthedRequest extends Request {
   memberDoc?: MemberRecord;
 }
 
-function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
+async function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
   const token = extractBearerToken(req);
-  const payload = verifySessionToken(token);
-  if (!payload || payload.role !== 'admin') {
+  if (!token) {
     return res
       .status(401)
       .json({ error: 'Sessão administrativa inválida ou expirada. Faça login novamente.' });
   }
-  req.session = payload;
-  return next();
+  try {
+    if (token.startsWith('a1.')) {
+      const authSnap = await getDoc(doc(db, 'configuracoes', 'admin_auth'));
+      const matched = authSnap.exists()
+        ? hasValidSessionHash(authSnap.data()?.activeSessions, token)
+        : null;
+      if (!matched) {
+        return res
+          .status(401)
+          .json({ error: 'Sessão administrativa inválida ou expirada. Faça login novamente.' });
+      }
+      req.session = { role: 'admin', exp: matched.exp };
+      return next();
+    }
+
+    const legacyPayload = verifyLegacyHmacToken(token);
+    if (legacyPayload && legacyPayload.role === 'admin') {
+      req.session = legacyPayload;
+      return next();
+    }
+
+    return res
+      .status(401)
+      .json({ error: 'Sessão administrativa inválida ou expirada. Faça login novamente.' });
+  } catch (err) {
+    console.error('[requireAdmin] Firestore error:', err);
+    return res.status(500).json({ error: 'Erro ao validar sessão administrativa.' });
+  }
 }
 
 async function requireMember(req: AuthedRequest, res: Response, next: NextFunction) {
   const token = extractBearerToken(req);
-  const payload = verifySessionToken(token);
-  if (!payload || payload.role !== 'member' || !payload.memberId) {
+  if (!token) {
     return res
       .status(401)
       .json({ error: 'Sessão expirada. Entre novamente com seu WhatsApp e código.' });
   }
   try {
-    const memberSnap = await getDoc(doc(db, 'membros', payload.memberId));
+    let memberId = '';
+    let isOpaqueToken = false;
+    let legacyExp = 0;
+
+    if (token.startsWith('m1.')) {
+      const parts = token.split('.');
+      if (parts.length !== 3 || !parts[1] || !parts[2]) {
+        return res
+          .status(401)
+          .json({ error: 'Sessão expirada. Entre novamente com seu WhatsApp e código.' });
+      }
+      memberId = parts[1];
+      isOpaqueToken = true;
+    } else {
+      const legacyPayload = verifyLegacyHmacToken(token);
+      if (!legacyPayload || legacyPayload.role !== 'member' || !legacyPayload.memberId) {
+        return res
+          .status(401)
+          .json({ error: 'Sessão expirada. Entre novamente com seu WhatsApp e código.' });
+      }
+      memberId = legacyPayload.memberId;
+      legacyExp = legacyPayload.exp;
+    }
+
+    const memberSnap = await getDoc(doc(db, 'membros', memberId));
     if (!memberSnap.exists()) {
       return res.status(401).json({ error: 'Cadastro não encontrado.' });
     }
-    const member = { id: memberSnap.id, ...(memberSnap.data() as Omit<MemberRecord, 'id'>) };
+    const rawData = memberSnap.data() as Omit<MemberRecord, 'id'> & { activeSessions?: unknown };
+
+    let exp = legacyExp;
+    if (isOpaqueToken) {
+      const matched = hasValidSessionHash(rawData.activeSessions, token);
+      if (!matched) {
+        return res
+          .status(401)
+          .json({ error: 'Sessão expirada. Entre novamente com seu WhatsApp e código.' });
+      }
+      exp = matched.exp;
+    }
+
+    const { activeSessions: _ignored, ...memberFields } = rawData;
+    const member: MemberRecord = { id: memberSnap.id, ...memberFields };
     if (member.status !== 'ativo') {
       return res.status(403).json({
         error:
@@ -397,7 +517,7 @@ async function requireMember(req: AuthedRequest, res: Response, next: NextFuncti
         invoiceUrl: member.asaasInvoiceUrl || '',
       });
     }
-    req.session = payload;
+    req.session = { role: 'member', memberId: member.id, brandId: member.brandId, exp };
     req.memberDoc = member;
     return next();
   } catch (err) {
@@ -487,11 +607,15 @@ export function createApiApp(): Express {
         return res.status(400).json({ error: 'Crie uma senha com pelo menos 6 caracteres.' });
       }
       const passwordHash = hashPassword(password);
-      await setDoc(authRef, {
-        passwordHash,
-        claimedAt: Date.now(),
-      });
-      const token = signSessionToken({ role: 'admin' });
+      await setDoc(
+        authRef,
+        {
+          passwordHash,
+          claimedAt: Date.now(),
+        },
+        { merge: true }
+      );
+      const token = await createAdminSessionToken();
       return res.json({ token });
     } catch (err: any) {
       console.error('[admin/claim] error:', err?.message || err);
@@ -517,7 +641,8 @@ export function createApiApp(): Express {
         if (!safeEqualStrings(password, envPass)) {
           return res.status(401).json({ error: 'Senha incorreta.' });
         }
-        return res.json({ token: signSessionToken({ role: 'admin' }) });
+        const token = await createAdminSessionToken();
+        return res.json({ token });
       }
 
       const authSnap = await getDoc(doc(db, 'configuracoes', 'admin_auth'));
@@ -531,7 +656,8 @@ export function createApiApp(): Express {
         return res.status(401).json({ error: 'Senha incorreta.' });
       }
 
-      return res.json({ token: signSessionToken({ role: 'admin' }) });
+      const token = await createAdminSessionToken();
+      return res.json({ token });
     } catch (err: any) {
       console.error('[admin/login] error:', err?.message || err);
       return res.status(500).json({ error: 'Erro ao validar login administrativo.' });
@@ -552,10 +678,14 @@ export function createApiApp(): Express {
           .status(400)
           .json({ error: 'A nova senha precisa ter entre 6 e 72 caracteres.' });
       }
-      await setDoc(doc(db, 'configuracoes', 'admin_auth'), {
-        passwordHash: hashPassword(newPassword),
-        updatedAt: Date.now(),
-      });
+      await setDoc(
+        doc(db, 'configuracoes', 'admin_auth'),
+        {
+          passwordHash: hashPassword(newPassword),
+          updatedAt: Date.now(),
+        },
+        { merge: true }
+      );
       return res.json({ ok: true });
     } catch (err) {
       console.error('[admin/change-password] error:', err);
@@ -589,9 +719,12 @@ export function createApiApp(): Express {
         query(collection(db, 'membros'), where('whatsappNormalized', '==', whatsappNorm))
       );
 
-      let matched: MemberRecord | null = null;
+      let matched: (MemberRecord & { activeSessions?: unknown }) | null = null;
       for (const d of snap.docs) {
-        const rec = { id: d.id, ...(d.data() as Omit<MemberRecord, 'id'>) };
+        const rec = {
+          id: d.id,
+          ...(d.data() as Omit<MemberRecord, 'id'> & { activeSessions?: unknown }),
+        };
         const storedCode = String(rec.accessCode || '').trim().toUpperCase();
         if (storedCode && safeEqualStrings(accessCodeRaw, storedCode)) {
           matched = rec;
@@ -617,11 +750,7 @@ export function createApiApp(): Express {
         });
       }
 
-      const token = signSessionToken({
-        role: 'member',
-        memberId: matched.id,
-        brandId: matched.brandId,
-      });
+      const token = await createMemberSessionToken(matched.id, matched.activeSessions);
 
       return res.json({
         token,
@@ -1035,7 +1164,12 @@ export function createApiApp(): Express {
       ]);
 
       const members: MemberRecord[] = membersSnap.docs
-        .map((d) => ({ id: d.id, ...(d.data() as Omit<MemberRecord, 'id'>) }))
+        .map((d) => {
+          const { activeSessions: _ignored, ...rest } = d.data() as Omit<MemberRecord, 'id'> & {
+            activeSessions?: unknown;
+          };
+          return { id: d.id, ...rest };
+        })
         .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 
       const brands: BrandProfile[] = brandsSnap.docs
@@ -1191,7 +1325,11 @@ export function createApiApp(): Express {
       if (!memberSnap.exists()) {
         return res.status(404).json({ error: 'Membra não encontrada.' });
       }
-      const current = { id: memberSnap.id, ...(memberSnap.data() as Omit<MemberRecord, 'id'>) };
+      const rawCurrent = memberSnap.data() as Omit<MemberRecord, 'id'> & {
+        activeSessions?: StoredSession[];
+      };
+      const { activeSessions: existingSessions, ...currentFields } = rawCurrent;
+      const current: MemberRecord = { id: memberSnap.id, ...currentFields };
       const now = Date.now();
 
       const nextName = req.body?.name !== undefined ? cleanString(req.body.name, 100) : current.name;
@@ -1242,7 +1380,14 @@ export function createApiApp(): Express {
         updatedAt: now,
       };
 
-      await setDoc(memberRef, stripUndefined(updatedMember));
+      const codeChanged = nextCode !== current.accessCode;
+      await setDoc(
+        memberRef,
+        stripUndefined({
+          ...updatedMember,
+          activeSessions: codeChanged ? [] : existingSessions || [],
+        })
+      );
 
       const brandId = current.brandId || `brand_${memberId}`;
       const brandRef = doc(db, 'marcas', brandId);

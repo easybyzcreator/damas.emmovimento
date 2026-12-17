@@ -1,0 +1,1795 @@
+import crypto from 'crypto';
+import express from 'express';
+import type { Express, Request, Response, NextFunction } from 'express';
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import {
+  initializeFirestore,
+  getFirestore,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  where,
+} from 'firebase/firestore';
+import type { Firestore } from 'firebase/firestore';
+
+// --- Local Server-Safe Types (kept self-contained so Vercel /api compiles with zero relative imports) ---
+
+type MemberStatus = 'ativo' | 'pausado' | 'inadimplente';
+type SubscriptionStatus = 'em_dia' | 'pendente' | 'inadimplente' | 'isenta';
+type ServiceMode = 'presencial' | 'online' | 'ambos';
+type PreRegistrationOrigin = 'externo' | 'indicacao';
+type PreRegistrationStatus = 'pendente' | 'aprovado' | 'arquivado';
+
+interface BusinessCategory {
+  id: string;
+  title: string;
+  order: number;
+  active?: boolean;
+}
+
+interface BrandProfile {
+  id: string;
+  memberId: string;
+  brandName: string;
+  ownerName: string;
+  categoryId: string;
+  categoryName: string;
+  bio: string;
+  keywords: string[];
+  servicesSummary: string;
+  city: string;
+  serviceMode: ServiceMode;
+  whatsapp: string;
+  instagram?: string;
+  website?: string;
+  logo: string;
+  active: boolean;
+  featured?: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+interface MemberRecord {
+  id: string;
+  name: string;
+  whatsapp: string;
+  whatsappNormalized: string;
+  accessCode: string;
+  status: MemberStatus;
+  subscriptionStatus: SubscriptionStatus;
+  asaasCustomerId?: string;
+  asaasSubscriptionId?: string;
+  asaasInvoiceUrl?: string;
+  brandId: string;
+  brandName?: string;
+  referredBy?: string;
+  notes?: string;
+  joinedAt: number;
+  updatedAt: number;
+}
+
+interface DailyShowcasePost {
+  id: string;
+  memberId: string;
+  brandId: string;
+  brandName: string;
+  ownerName: string;
+  categoryName: string;
+  whatsapp: string;
+  avatar: string;
+  text: string;
+  images: string[];
+  createdAt: number;
+  updatedAt: number;
+  expiresAt: number;
+}
+
+interface CommunityEvent {
+  id: string;
+  title: string;
+  description: string;
+  dateBr: string;
+  timeBr: string;
+  location: string;
+  priceInfo?: string;
+  maxSpots?: number;
+  image?: string;
+  active: boolean;
+  createdAt: number;
+  updatedAt: number;
+  interestCount?: number;
+  userInterested?: boolean;
+}
+
+interface EventInterest {
+  id: string;
+  eventId: string;
+  eventTitle: string;
+  memberId: string;
+  memberName: string;
+  brandName: string;
+  whatsapp: string;
+  note?: string;
+  createdAt: number;
+}
+
+interface PreRegistration {
+  id: string;
+  origin: PreRegistrationOrigin;
+  name: string;
+  brandName: string;
+  categoryName: string;
+  services: string;
+  whatsapp: string;
+  instagram?: string;
+  website?: string;
+  city?: string;
+  message?: string;
+  referredByMemberId?: string;
+  referredByName?: string;
+  status: PreRegistrationStatus;
+  createdAt: number;
+  reviewedAt?: number;
+}
+
+// --- Firebase Client Initialization (scoped public Firebase web config for app-damas-em-movimento) ---
+
+const firebaseConfig = {
+  apiKey: 'AIzaSyAT85la9CrO7uRdDfFudsEv-ipon1sYV84',
+  authDomain: 'app-damas-em-movimento.firebaseapp.com',
+  projectId: 'app-damas-em-movimento',
+  storageBucket: 'app-damas-em-movimento.firebasestorage.app',
+  messagingSenderId: '653818617629',
+  appId: '1:653818617629:web:ef54f24d5a732891854bf4',
+  measurementId: 'G-N26CM8H0E6',
+};
+
+const firebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
+
+let db: Firestore;
+try {
+  db = initializeFirestore(firebaseApp, {
+    experimentalAutoDetectLongPolling: true,
+  });
+} catch {
+  db = getFirestore(firebaseApp);
+}
+
+// --- Shared Pure Helpers ---
+
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+
+function normalizePhoneBR(raw: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('55') && (digits.length === 12 || digits.length === 13)) {
+    return digits;
+  }
+  if (digits.length === 10 || digits.length === 11) {
+    return `55${digits}`;
+  }
+  return digits;
+}
+
+function sanitizeExternalUrl(raw?: string): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const withProtocol = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(withProtocol);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
+// --- Session & Crypto Helpers ---
+// Uses process.env.SESSION_SECRET when configured (recommended for multi-instance Vercel),
+// otherwise falls back to an ephemeral cryptographic random secret in memory.
+const SESSION_SECRET =
+  (process.env.SESSION_SECRET || '').trim() || crypto.randomBytes(32).toString('hex');
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPasswordHash(password: string, storedHash: string): boolean {
+  if (!storedHash || !storedHash.startsWith('scrypt:')) return false;
+  const parts = storedHash.split(':');
+  if (parts.length !== 3) return false;
+  const [, salt, expectedHex] = parts;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const expected = Buffer.from(expectedHex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+function safeEqualStrings(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+interface SessionPayload {
+  role: 'admin' | 'member';
+  memberId?: string;
+  brandId?: string;
+  exp: number;
+}
+
+function signSessionToken(payload: Omit<SessionPayload, 'exp'>): string {
+  const fullPayload: SessionPayload = {
+    ...payload,
+    exp: Date.now() + SESSION_TTL_MS,
+  };
+  const encoded = Buffer.from(JSON.stringify(fullPayload), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(encoded)
+    .digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifySessionToken(token: string): SessionPayload | null {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(encoded)
+    .digest('base64url');
+  if (!safeEqualStrings(sig, expectedSig)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
+    if (!parsed || typeof parsed.exp !== 'number' || parsed.exp < Date.now()) {
+      return null;
+    }
+    if (parsed.role !== 'admin' && parsed.role !== 'member') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function extractBearerToken(req: Request): string {
+  const auth = req.headers.authorization || '';
+  if (!auth.startsWith('Bearer ')) return '';
+  return auth.slice(7).trim();
+}
+
+// --- Simple In-Memory Rate Limiter ---
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
+  const now = Date.now();
+  const bucket = rateBuckets.get(key);
+  if (!bucket || bucket.resetAt <= now) {
+    rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (bucket.count >= maxRequests) {
+    return false;
+  }
+  bucket.count += 1;
+  return true;
+}
+
+function getClientIp(req: Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) {
+    return fwd.split(',')[0].trim();
+  }
+  return req.ip || 'unknown';
+}
+
+// --- Validation Helpers ---
+
+function cleanString(val: unknown, maxLen: number): string {
+  return String(val ?? '').trim().slice(0, maxLen);
+}
+
+function cleanImageValue(val: unknown, maxChars: number = 210_000): string {
+  if (typeof val !== 'string') return '';
+  const trimmed = val.trim();
+  if (!trimmed || trimmed.length > maxChars) return '';
+  if (
+    trimmed.startsWith('data:image/webp;base64,') ||
+    trimmed.startsWith('data:image/jpeg;base64,') ||
+    trimmed.startsWith('data:image/png;base64,') ||
+    trimmed.startsWith('/icon-') ||
+    trimmed.startsWith('/assets/')
+  ) {
+    return trimmed;
+  }
+  return sanitizeExternalUrl(trimmed);
+}
+
+function cleanKeywords(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw
+      .map((item) => cleanString(item, 40))
+      .filter(Boolean)
+      .slice(0, 15);
+  }
+  if (typeof raw === 'string') {
+    return raw
+      .split(/[,;\n]+/)
+      .map((item) => item.trim().slice(0, 40))
+      .filter(Boolean)
+      .slice(0, 15);
+  }
+  return [];
+}
+
+function generateAccessCode(): string {
+  const num = crypto.randomInt(100000, 999999);
+  return String(num);
+}
+
+function generateId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+}
+
+function stripUndefined<T extends Record<string, any>>(obj: T): T {
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) {
+      out[k] = v;
+    }
+  }
+  return out as T;
+}
+
+// --- Express Auth Middlewares ---
+
+interface AuthedRequest extends Request {
+  session?: SessionPayload;
+  memberDoc?: MemberRecord;
+}
+
+function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
+  const token = extractBearerToken(req);
+  const payload = verifySessionToken(token);
+  if (!payload || payload.role !== 'admin') {
+    return res
+      .status(401)
+      .json({ error: 'Sessão administrativa inválida ou expirada. Faça login novamente.' });
+  }
+  req.session = payload;
+  return next();
+}
+
+async function requireMember(req: AuthedRequest, res: Response, next: NextFunction) {
+  const token = extractBearerToken(req);
+  const payload = verifySessionToken(token);
+  if (!payload || payload.role !== 'member' || !payload.memberId) {
+    return res
+      .status(401)
+      .json({ error: 'Sessão expirada. Entre novamente com seu WhatsApp e código.' });
+  }
+  try {
+    const memberSnap = await getDoc(doc(db, 'membros', payload.memberId));
+    if (!memberSnap.exists()) {
+      return res.status(401).json({ error: 'Cadastro não encontrado.' });
+    }
+    const member = { id: memberSnap.id, ...(memberSnap.data() as Omit<MemberRecord, 'id'>) };
+    if (member.status !== 'ativo') {
+      return res.status(403).json({
+        error:
+          member.status === 'inadimplente'
+            ? 'Sua mensalidade está pendente. Regularize para continuar acessando o Clube.'
+            : 'Seu acesso está pausado no momento. Fale com a administração.',
+        status: member.status,
+        invoiceUrl: member.asaasInvoiceUrl || '',
+      });
+    }
+    req.session = payload;
+    req.memberDoc = member;
+    return next();
+  } catch (err) {
+    console.error('[requireMember] Firestore error:', err);
+    return res.status(500).json({ error: 'Erro ao validar seu acesso. Tente novamente.' });
+  }
+}
+
+async function getActiveDailyPostsAndCleanup(): Promise<DailyShowcasePost[]> {
+  const snap = await getDocs(collection(db, 'vitrine_diaria'));
+  const now = Date.now();
+  const active: DailyShowcasePost[] = [];
+  const expiredDeletes: Promise<void>[] = [];
+
+  for (const d of snap.docs) {
+    const data = d.data() as Omit<DailyShowcasePost, 'id'>;
+    const post: DailyShowcasePost = { id: d.id, ...data };
+    if (!post.expiresAt || post.expiresAt <= now) {
+      expiredDeletes.push(deleteDoc(doc(db, 'vitrine_diaria', d.id)).catch(() => undefined));
+    } else {
+      active.push(post);
+    }
+  }
+
+  if (expiredDeletes.length > 0) {
+    await Promise.all(expiredDeletes);
+  }
+
+  active.sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
+  return active;
+}
+
+// --- Express App Factory ---
+
+export function createApiApp(): Express {
+  const app = express();
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '4mb' }));
+
+  // ===========================================================================
+  // ADMIN AUTH ROUTES
+  // ===========================================================================
+
+  app.get('/api/auth/admin/status', async (_req, res) => {
+    try {
+      const envPass = (process.env.ADMIN_PASSCODE || '').trim();
+      if (envPass) {
+        return res.json({ configured: true, source: 'env' });
+      }
+      const authSnap = await getDoc(doc(db, 'configuracoes', 'admin_auth'));
+      const hasHash = authSnap.exists() && typeof authSnap.data()?.passwordHash === 'string';
+      return res.json({ configured: hasHash, source: hasHash ? 'firestore' : 'unclaimed' });
+    } catch (err: any) {
+      console.error('[admin/status] error:', err?.message || err);
+      const isPerm =
+        String(err?.code || '').includes('permission') ||
+        String(err?.message || '').toLowerCase().includes('permission');
+      return res.status(isPerm ? 403 : 500).json({
+        error: isPerm
+          ? 'Permissão negada no Firebase. Publique as regras do Firestore no console do projeto app-damas-em-movimento.'
+          : 'Erro ao verificar configuração do painel administrativo.',
+      });
+    }
+  });
+
+  app.post('/api/auth/admin/claim', async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`admin-claim:${ip}`, 10, 15 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Muitas tentativas. Aguarde alguns minutos.' });
+    }
+    try {
+      const envPass = (process.env.ADMIN_PASSCODE || '').trim();
+      if (envPass) {
+        return res
+          .status(409)
+          .json({ error: 'A senha administrativa já está definida nas variáveis do servidor.' });
+      }
+      const authRef = doc(db, 'configuracoes', 'admin_auth');
+      const existing = await getDoc(authRef);
+      if (existing.exists() && typeof existing.data()?.passwordHash === 'string') {
+        return res
+          .status(409)
+          .json({ error: 'A senha do Painel Admin já foi configurada anteriormente.' });
+      }
+      const password = String(req.body?.password || '').trim();
+      if (password.length < 6 || password.length > 72) {
+        return res.status(400).json({ error: 'Crie uma senha com pelo menos 6 caracteres.' });
+      }
+      const passwordHash = hashPassword(password);
+      await setDoc(authRef, {
+        passwordHash,
+        claimedAt: Date.now(),
+      });
+      const token = signSessionToken({ role: 'admin' });
+      return res.json({ token });
+    } catch (err: any) {
+      console.error('[admin/claim] error:', err?.message || err);
+      return res.status(500).json({ error: 'Não foi possível salvar a senha do Painel Admin.' });
+    }
+  });
+
+  app.post('/api/auth/admin/login', async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`admin-login:${ip}`, 12, 15 * 60 * 1000)) {
+      return res
+        .status(429)
+        .json({ error: 'Muitas tentativas de acesso. Tente novamente em 15 minutos.' });
+    }
+    try {
+      const password = String(req.body?.password || '').trim();
+      if (!password) {
+        return res.status(400).json({ error: 'Informe a senha de acesso.' });
+      }
+
+      const envPass = (process.env.ADMIN_PASSCODE || '').trim();
+      if (envPass) {
+        if (!safeEqualStrings(password, envPass)) {
+          return res.status(401).json({ error: 'Senha incorreta.' });
+        }
+        return res.json({ token: signSessionToken({ role: 'admin' }) });
+      }
+
+      const authSnap = await getDoc(doc(db, 'configuracoes', 'admin_auth'));
+      const storedHash = authSnap.exists() ? String(authSnap.data()?.passwordHash || '') : '';
+      if (!storedHash) {
+        return res
+          .status(409)
+          .json({ error: 'Nenhuma senha configurada ainda. Crie sua senha inicial.' });
+      }
+      if (!verifyPasswordHash(password, storedHash)) {
+        return res.status(401).json({ error: 'Senha incorreta.' });
+      }
+
+      return res.json({ token: signSessionToken({ role: 'admin' }) });
+    } catch (err: any) {
+      console.error('[admin/login] error:', err?.message || err);
+      return res.status(500).json({ error: 'Erro ao validar login administrativo.' });
+    }
+  });
+
+  app.post('/api/auth/admin/change-password', requireAdmin, async (req, res) => {
+    try {
+      const envPass = (process.env.ADMIN_PASSCODE || '').trim();
+      if (envPass) {
+        return res.status(400).json({
+          error: 'A senha está controlada pela variável ADMIN_PASSCODE no servidor. Altere por lá.',
+        });
+      }
+      const newPassword = String(req.body?.newPassword || '').trim();
+      if (newPassword.length < 6 || newPassword.length > 72) {
+        return res
+          .status(400)
+          .json({ error: 'A nova senha precisa ter entre 6 e 72 caracteres.' });
+      }
+      await setDoc(doc(db, 'configuracoes', 'admin_auth'), {
+        passwordHash: hashPassword(newPassword),
+        updatedAt: Date.now(),
+      });
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/change-password] error:', err);
+      return res.status(500).json({ error: 'Erro ao atualizar a senha.' });
+    }
+  });
+
+  // ===========================================================================
+  // MEMBER AUTH ROUTES (Server-side WhatsApp + PIN verification)
+  // ===========================================================================
+
+  app.post('/api/auth/member/login', async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`member-login:${ip}`, 15, 15 * 60 * 1000)) {
+      return res
+        .status(429)
+        .json({ error: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.' });
+    }
+    try {
+      const whatsappRaw = cleanString(req.body?.whatsapp, 30);
+      const accessCodeRaw = cleanString(req.body?.accessCode, 20).toUpperCase();
+      const whatsappNorm = normalizePhoneBR(whatsappRaw);
+
+      if (whatsappNorm.length < 10 || !accessCodeRaw) {
+        return res
+          .status(400)
+          .json({ error: 'Informe seu WhatsApp com DDD e o código de acesso.' });
+      }
+
+      const snap = await getDocs(
+        query(collection(db, 'membros'), where('whatsappNormalized', '==', whatsappNorm))
+      );
+
+      let matched: MemberRecord | null = null;
+      for (const d of snap.docs) {
+        const rec = { id: d.id, ...(d.data() as Omit<MemberRecord, 'id'>) };
+        const storedCode = String(rec.accessCode || '').trim().toUpperCase();
+        if (storedCode && safeEqualStrings(accessCodeRaw, storedCode)) {
+          matched = rec;
+          break;
+        }
+      }
+
+      if (!matched) {
+        return res.status(401).json({
+          error:
+            'WhatsApp ou código de acesso inválidos. Confira com a administração da comunidade.',
+        });
+      }
+
+      if (matched.status !== 'ativo') {
+        return res.status(403).json({
+          error:
+            matched.status === 'inadimplente'
+              ? 'Sua assinatura mensal está pendente. Regularize pelo link abaixo para liberar seu acesso na hora.'
+              : 'Seu acesso ao Clube está pausado no momento. Fale com a administração.',
+          status: matched.status,
+          invoiceUrl: sanitizeExternalUrl(matched.asaasInvoiceUrl),
+        });
+      }
+
+      const token = signSessionToken({
+        role: 'member',
+        memberId: matched.id,
+        brandId: matched.brandId,
+      });
+
+      return res.json({
+        token,
+        member: {
+          memberId: matched.id,
+          name: matched.name,
+          whatsapp: matched.whatsapp,
+          status: matched.status,
+          subscriptionStatus: matched.subscriptionStatus,
+          brandId: matched.brandId,
+        },
+      });
+    } catch (err) {
+      console.error('[member/login] error:', err);
+      return res.status(500).json({ error: 'Erro ao validar seu acesso. Tente novamente.' });
+    }
+  });
+
+  // ===========================================================================
+  // PUBLIC PRE-REGISTRATION ("Quero fazer parte do grupo")
+  // ===========================================================================
+
+  app.post('/api/public/pre-register', async (req, res) => {
+    const ip = getClientIp(req);
+    if (!checkRateLimit(`pre-reg:${ip}`, 8, 30 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Muitos envios recentes. Aguarde alguns minutos.' });
+    }
+    try {
+      const name = cleanString(req.body?.name, 100);
+      const brandName = cleanString(req.body?.brandName, 100);
+      const categoryName = cleanString(req.body?.categoryName, 80);
+      const services = cleanString(req.body?.services, 400);
+      const whatsapp = cleanString(req.body?.whatsapp, 30);
+      const instagram = cleanString(req.body?.instagram, 100);
+      const website = sanitizeExternalUrl(cleanString(req.body?.website, 200));
+      const city = cleanString(req.body?.city, 80);
+      const message = cleanString(req.body?.message, 600);
+
+      if (!name || !brandName || normalizePhoneBR(whatsapp).length < 10) {
+        return res.status(400).json({
+          error: 'Preencha seu nome, nome da marca/trabalho e um WhatsApp válido com DDD.',
+        });
+      }
+
+      const id = generateId('prereg');
+      const record: PreRegistration = {
+        id,
+        origin: 'externo',
+        name,
+        brandName,
+        categoryName: categoryName || 'Outros',
+        services,
+        whatsapp,
+        instagram,
+        website,
+        city,
+        message,
+        status: 'pendente',
+        createdAt: Date.now(),
+      };
+
+      await setDoc(doc(db, 'pre_cadastros', id), stripUndefined(record));
+      return res.status(201).json({ ok: true, id });
+    } catch (err) {
+      console.error('[public/pre-register] error:', err);
+      return res
+        .status(500)
+        .json({ error: 'Não foi possível enviar seu pré-cadastro. Tente novamente.' });
+    }
+  });
+
+  // ===========================================================================
+  // EXCLUSIVE MEMBERS CLUB ROUTES (/api/club/*)
+  // ===========================================================================
+
+  app.get('/api/club/feed', requireMember, async (req: AuthedRequest, res) => {
+    try {
+      const member = req.memberDoc!;
+      const [dailyPosts, eventsSnap, interestsSnap, brandSnap, allBrandsSnap] = await Promise.all([
+        getActiveDailyPostsAndCleanup(),
+        getDocs(collection(db, 'eventos')),
+        getDocs(collection(db, 'eventos_interesses')),
+        member.brandId ? getDoc(doc(db, 'marcas', member.brandId)) : Promise.resolve(null),
+        getDocs(collection(db, 'marcas')),
+      ]);
+
+      const interestCounts = new Map<string, number>();
+      const myInterestedEvents = new Set<string>();
+
+      for (const d of interestsSnap.docs) {
+        const item = d.data() as EventInterest;
+        interestCounts.set(item.eventId, (interestCounts.get(item.eventId) || 0) + 1);
+        if (item.memberId === member.id) {
+          myInterestedEvents.add(item.eventId);
+        }
+      }
+
+      const events: CommunityEvent[] = eventsSnap.docs
+        .map((d) => {
+          const ev = { id: d.id, ...(d.data() as Omit<CommunityEvent, 'id'>) };
+          return {
+            ...ev,
+            interestCount: interestCounts.get(d.id) || 0,
+            userInterested: myInterestedEvents.has(d.id),
+          };
+        })
+        .filter((ev) => ev.active)
+        .sort((a, b) => b.createdAt - a.createdAt);
+
+      const myBrand: BrandProfile | null =
+        brandSnap && brandSnap.exists()
+          ? ({ id: brandSnap.id, ...(brandSnap.data() as Omit<BrandProfile, 'id'>) } as BrandProfile)
+          : null;
+
+      const myDailyPost = dailyPosts.find((p) => p.memberId === member.id) || null;
+
+      const directoryBrands: BrandProfile[] = allBrandsSnap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<BrandProfile, 'id'>) }))
+        .filter((b) => b.active)
+        .sort((a, b) => a.brandName.localeCompare(b.brandName, 'pt-BR'));
+
+      return res.json({
+        member: {
+          memberId: member.id,
+          name: member.name,
+          whatsapp: member.whatsapp,
+          status: member.status,
+          subscriptionStatus: member.subscriptionStatus,
+          brandId: member.brandId,
+        },
+        myBrand,
+        myDailyPost,
+        dailyPosts,
+        events,
+        directoryBrands,
+      });
+    } catch (err) {
+      console.error('[club/feed] error:', err);
+      return res.status(500).json({ error: 'Erro ao carregar o Clube.' });
+    }
+  });
+
+  app.post('/api/club/daily-post', requireMember, async (req: AuthedRequest, res) => {
+    try {
+      const member = req.memberDoc!;
+      const text = cleanString(req.body?.text, 1500);
+      const rawImages = Array.isArray(req.body?.images) ? req.body.images : [];
+
+      if (rawImages.length > 5) {
+        return res
+          .status(400)
+          .json({ error: 'Você pode incluir no máximo 5 imagens na sua Vitrine do Dia.' });
+      }
+
+      const cleanedImages = rawImages
+        .map((img: unknown) => cleanImageValue(img, 195_000))
+        .filter(Boolean);
+
+      if (cleanedImages.length === 0 && !text) {
+        return res
+          .status(400)
+          .json({ error: 'Adicione pelo menos 1 imagem ou um texto para publicar.' });
+      }
+
+      const totalChars =
+        cleanedImages.reduce((acc: number, s: string) => acc + s.length, 0) + text.length;
+      if (totalChars > 920_000) {
+        return res.status(413).json({
+          error:
+            'As imagens juntas excederam o limite de tamanho. Tente selecionar fotos um pouco mais leves.',
+        });
+      }
+
+      const brandSnap = member.brandId ? await getDoc(doc(db, 'marcas', member.brandId)) : null;
+      const brand = brandSnap && brandSnap.exists() ? (brandSnap.data() as BrandProfile) : null;
+
+      const postId = `daily_${member.id}`;
+      const existingSnap = await getDoc(doc(db, 'vitrine_diaria', postId));
+      const now = Date.now();
+
+      let createdAt = now;
+      let expiresAt = now + TWENTY_FOUR_HOURS_MS;
+
+      if (existingSnap.exists()) {
+        const existingData = existingSnap.data() as DailyShowcasePost;
+        if (existingData.expiresAt && existingData.expiresAt > now) {
+          createdAt = existingData.createdAt || now;
+          expiresAt = existingData.expiresAt;
+        }
+      }
+
+      const post: DailyShowcasePost = {
+        id: postId,
+        memberId: member.id,
+        brandId: member.brandId || '',
+        brandName: brand?.brandName || member.brandName || member.name,
+        ownerName: brand?.ownerName || member.name,
+        categoryName: brand?.categoryName || 'Comunidade',
+        whatsapp: brand?.whatsapp || member.whatsapp,
+        avatar: brand?.logo || '/icon-192.png',
+        text,
+        images: cleanedImages,
+        createdAt,
+        updatedAt: now,
+        expiresAt,
+      };
+
+      await setDoc(doc(db, 'vitrine_diaria', postId), stripUndefined(post));
+      return res.json({ post });
+    } catch (err) {
+      console.error('[club/daily-post] error:', err);
+      return res.status(500).json({ error: 'Erro ao publicar sua Vitrine do Dia.' });
+    }
+  });
+
+  app.delete('/api/club/daily-post', requireMember, async (req: AuthedRequest, res) => {
+    try {
+      const member = req.memberDoc!;
+      const postId = `daily_${member.id}`;
+      await deleteDoc(doc(db, 'vitrine_diaria', postId));
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[club/daily-post DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao remover sua publicação.' });
+    }
+  });
+
+  app.put('/api/club/my-brand', requireMember, async (req: AuthedRequest, res) => {
+    try {
+      const member = req.memberDoc!;
+      const brandId = member.brandId || `brand_${member.id}`;
+
+      const brandName = cleanString(req.body?.brandName, 100);
+      const ownerName = cleanString(req.body?.ownerName, 100) || member.name;
+      const categoryId = cleanString(req.body?.categoryId, 80);
+      const bio = cleanString(req.body?.bio, 1200);
+      const servicesSummary = cleanString(req.body?.servicesSummary, 300);
+      const keywords = cleanKeywords(req.body?.keywords);
+      const city = cleanString(req.body?.city, 80);
+      const serviceModeRaw = cleanString(req.body?.serviceMode, 20);
+      const serviceMode: ServiceMode =
+        serviceModeRaw === 'presencial' || serviceModeRaw === 'online' || serviceModeRaw === 'ambos'
+          ? serviceModeRaw
+          : 'ambos';
+      const whatsapp = cleanString(req.body?.whatsapp, 30) || member.whatsapp;
+      const instagram = cleanString(req.body?.instagram, 120);
+      const website = sanitizeExternalUrl(cleanString(req.body?.website, 200));
+      const logo = cleanImageValue(req.body?.logo, 200_000);
+
+      if (!brandName) {
+        return res.status(400).json({ error: 'Informe o nome da sua marca ou negócio.' });
+      }
+
+      let categoryName = 'Outros';
+      if (categoryId) {
+        const catSnap = await getDoc(doc(db, 'categorias', categoryId));
+        if (catSnap.exists()) {
+          categoryName = String(catSnap.data()?.title || 'Outros');
+        }
+      }
+
+      const existingSnap = await getDoc(doc(db, 'marcas', brandId));
+      const existing = existingSnap.exists() ? (existingSnap.data() as BrandProfile) : null;
+      const now = Date.now();
+
+      const updatedBrand: BrandProfile = {
+        id: brandId,
+        memberId: member.id,
+        brandName,
+        ownerName,
+        categoryId: categoryId || existing?.categoryId || '',
+        categoryName,
+        bio,
+        keywords,
+        servicesSummary,
+        city,
+        serviceMode,
+        whatsapp,
+        instagram,
+        website,
+        logo: logo || existing?.logo || '/icon-512.png',
+        active: existing ? existing.active : true,
+        featured: existing?.featured || false,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+      };
+
+      await setDoc(doc(db, 'marcas', brandId), stripUndefined(updatedBrand));
+
+      await updateDoc(doc(db, 'membros', member.id), {
+        brandId,
+        brandName,
+        updatedAt: now,
+      });
+
+      return res.json({ brand: updatedBrand });
+    } catch (err) {
+      console.error('[club/my-brand] error:', err);
+      return res.status(500).json({ error: 'Erro ao salvar os dados da sua marca.' });
+    }
+  });
+
+  app.post('/api/club/events/:eventId/interest', requireMember, async (req: AuthedRequest, res) => {
+    try {
+      const member = req.memberDoc!;
+      const eventId = cleanString(req.params.eventId, 100);
+      const note = cleanString(req.body?.note, 300);
+
+      const evSnap = await getDoc(doc(db, 'eventos', eventId));
+      if (!evSnap.exists()) {
+        return res.status(404).json({ error: 'Evento não encontrado.' });
+      }
+      const ev = evSnap.data() as CommunityEvent;
+
+      const interestId = `${eventId}__${member.id}`;
+      const interestRef = doc(db, 'eventos_interesses', interestId);
+      const existing = await getDoc(interestRef);
+
+      if (existing.exists()) {
+        await deleteDoc(interestRef);
+        return res.json({ interested: false });
+      }
+
+      const record: EventInterest = {
+        id: interestId,
+        eventId,
+        eventTitle: ev.title,
+        memberId: member.id,
+        memberName: member.name,
+        brandName: member.brandName || member.name,
+        whatsapp: member.whatsapp,
+        note,
+        createdAt: Date.now(),
+      };
+      await setDoc(interestRef, stripUndefined(record));
+      return res.json({ interested: true });
+    } catch (err) {
+      console.error('[club/events/interest] error:', err);
+      return res.status(500).json({ error: 'Erro ao registrar seu interesse no evento.' });
+    }
+  });
+
+  app.post('/api/club/referrals', requireMember, async (req: AuthedRequest, res) => {
+    try {
+      const member = req.memberDoc!;
+      const name = cleanString(req.body?.name, 100);
+      const brandName = cleanString(req.body?.brandName, 100);
+      const categoryName = cleanString(req.body?.categoryName, 80);
+      const services = cleanString(req.body?.services, 400);
+      const whatsapp = cleanString(req.body?.whatsapp, 30);
+      const instagram = cleanString(req.body?.instagram, 100);
+      const website = sanitizeExternalUrl(cleanString(req.body?.website, 200));
+      const city = cleanString(req.body?.city, 80);
+      const message = cleanString(req.body?.message, 600);
+
+      if (!name || !brandName || normalizePhoneBR(whatsapp).length < 10) {
+        return res.status(400).json({
+          error: 'Informe o nome da indicada, o negócio/marca dela e o WhatsApp com DDD.',
+        });
+      }
+
+      const id = generateId('ind');
+      const record: PreRegistration = {
+        id,
+        origin: 'indicacao',
+        name,
+        brandName,
+        categoryName: categoryName || 'Outros',
+        services,
+        whatsapp,
+        instagram,
+        website,
+        city,
+        message,
+        referredByMemberId: member.id,
+        referredByName: member.name,
+        status: 'pendente',
+        createdAt: Date.now(),
+      };
+
+      await setDoc(doc(db, 'pre_cadastros', id), stripUndefined(record));
+      return res.status(201).json({ ok: true, id });
+    } catch (err) {
+      console.error('[club/referrals] error:', err);
+      return res.status(500).json({ error: 'Erro ao enviar sua indicação.' });
+    }
+  });
+
+  // ===========================================================================
+  // ADMIN PANEL ROUTES (/api/admin/*)
+  // ===========================================================================
+
+  app.get('/api/admin/dashboard', requireAdmin, async (_req, res) => {
+    try {
+      const [
+        membersSnap,
+        brandsSnap,
+        preRegsSnap,
+        dailyPosts,
+        eventsSnap,
+        interestsSnap,
+        categoriesSnap,
+      ] = await Promise.all([
+        getDocs(collection(db, 'membros')),
+        getDocs(collection(db, 'marcas')),
+        getDocs(collection(db, 'pre_cadastros')),
+        getActiveDailyPostsAndCleanup(),
+        getDocs(collection(db, 'eventos')),
+        getDocs(collection(db, 'eventos_interesses')),
+        getDocs(collection(db, 'categorias')),
+      ]);
+
+      const members: MemberRecord[] = membersSnap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<MemberRecord, 'id'>) }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+
+      const brands: BrandProfile[] = brandsSnap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<BrandProfile, 'id'>) }))
+        .sort((a, b) => a.brandName.localeCompare(b.brandName, 'pt-BR'));
+
+      const preRegistrations: PreRegistration[] = preRegsSnap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<PreRegistration, 'id'>) }))
+        .sort((a, b) => b.createdAt - a.createdAt);
+
+      const events: CommunityEvent[] = eventsSnap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<CommunityEvent, 'id'>) }))
+        .sort((a, b) => b.createdAt - a.createdAt);
+
+      const eventInterests: EventInterest[] = interestsSnap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<EventInterest, 'id'>) }))
+        .sort((a, b) => b.createdAt - a.createdAt);
+
+      const categories: BusinessCategory[] = categoriesSnap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<BusinessCategory, 'id'>) }))
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
+      return res.json({
+        members,
+        brands,
+        preRegistrations,
+        dailyPosts,
+        events,
+        eventInterests,
+        categories,
+        asaasConfigured: Boolean(
+          (process.env.ASAAS_API_KEY || '').trim() && (process.env.ASAAS_WEBHOOK_TOKEN || '').trim()
+        ),
+      });
+    } catch (err) {
+      console.error('[admin/dashboard] error:', err);
+      return res
+        .status(500)
+        .json({ error: 'Erro ao carregar os dados do painel administrativo.' });
+    }
+  });
+
+  app.post('/api/admin/members', requireAdmin, async (req, res) => {
+    try {
+      const name = cleanString(req.body?.name, 100);
+      const whatsapp = cleanString(req.body?.whatsapp, 30);
+      const whatsappNormalized = normalizePhoneBR(whatsapp);
+      const brandName = cleanString(req.body?.brandName, 100) || name;
+      const categoryId = cleanString(req.body?.categoryId, 80);
+      const bio = cleanString(req.body?.bio, 1200);
+      const servicesSummary = cleanString(req.body?.servicesSummary, 300);
+      const keywords = cleanKeywords(req.body?.keywords);
+      const city = cleanString(req.body?.city, 80);
+      const serviceModeRaw = cleanString(req.body?.serviceMode, 20);
+      const serviceMode: ServiceMode =
+        serviceModeRaw === 'presencial' || serviceModeRaw === 'online' || serviceModeRaw === 'ambos'
+          ? serviceModeRaw
+          : 'ambos';
+      const instagram = cleanString(req.body?.instagram, 120);
+      const website = sanitizeExternalUrl(cleanString(req.body?.website, 200));
+      const logo = cleanImageValue(req.body?.logo, 200_000) || '/icon-512.png';
+      const statusRaw = cleanString(req.body?.status, 20);
+      const status: MemberStatus =
+        statusRaw === 'ativo' || statusRaw === 'pausado' || statusRaw === 'inadimplente'
+          ? statusRaw
+          : 'ativo';
+      const subRaw = cleanString(req.body?.subscriptionStatus, 20);
+      const subscriptionStatus: SubscriptionStatus =
+        subRaw === 'em_dia' ||
+        subRaw === 'pendente' ||
+        subRaw === 'inadimplente' ||
+        subRaw === 'isenta'
+          ? subRaw
+          : 'em_dia';
+      const accessCode =
+        cleanString(req.body?.accessCode, 20).toUpperCase() || generateAccessCode();
+      const asaasInvoiceUrl = sanitizeExternalUrl(cleanString(req.body?.asaasInvoiceUrl, 300));
+      const notes = cleanString(req.body?.notes, 500);
+      const referredBy = cleanString(req.body?.referredBy, 100);
+
+      if (!name || whatsappNormalized.length < 10) {
+        return res.status(400).json({ error: 'Informe o nome e um WhatsApp válido com DDD.' });
+      }
+
+      let categoryName = 'Outros';
+      if (categoryId) {
+        const catSnap = await getDoc(doc(db, 'categorias', categoryId));
+        if (catSnap.exists()) {
+          categoryName = String(catSnap.data()?.title || 'Outros');
+        }
+      }
+
+      const now = Date.now();
+      const memberId = generateId('mem');
+      const brandId = `brand_${memberId}`;
+
+      const memberDoc: MemberRecord = {
+        id: memberId,
+        name,
+        whatsapp,
+        whatsappNormalized,
+        accessCode,
+        status,
+        subscriptionStatus,
+        asaasInvoiceUrl,
+        brandId,
+        brandName,
+        referredBy,
+        notes,
+        joinedAt: now,
+        updatedAt: now,
+      };
+
+      const brandDoc: BrandProfile = {
+        id: brandId,
+        memberId,
+        brandName,
+        ownerName: name,
+        categoryId,
+        categoryName,
+        bio,
+        keywords,
+        servicesSummary,
+        city,
+        serviceMode,
+        whatsapp,
+        instagram,
+        website,
+        logo,
+        active: status === 'ativo',
+        featured: Boolean(req.body?.featured),
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await Promise.all([
+        setDoc(doc(db, 'membros', memberId), stripUndefined(memberDoc)),
+        setDoc(doc(db, 'marcas', brandId), stripUndefined(brandDoc)),
+      ]);
+
+      return res.status(201).json({ member: memberDoc, brand: brandDoc });
+    } catch (err) {
+      console.error('[admin/members POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao cadastrar membra.' });
+    }
+  });
+
+  app.patch('/api/admin/members/:memberId', requireAdmin, async (req, res) => {
+    try {
+      const memberId = cleanString(req.params.memberId, 100);
+      const memberRef = doc(db, 'membros', memberId);
+      const memberSnap = await getDoc(memberRef);
+      if (!memberSnap.exists()) {
+        return res.status(404).json({ error: 'Membra não encontrada.' });
+      }
+      const current = { id: memberSnap.id, ...(memberSnap.data() as Omit<MemberRecord, 'id'>) };
+      const now = Date.now();
+
+      const nextName = req.body?.name !== undefined ? cleanString(req.body.name, 100) : current.name;
+      const nextWhatsapp =
+        req.body?.whatsapp !== undefined ? cleanString(req.body.whatsapp, 30) : current.whatsapp;
+      const nextWhatsappNorm = normalizePhoneBR(nextWhatsapp);
+      const nextStatus: MemberStatus =
+        req.body?.status === 'ativo' ||
+        req.body?.status === 'pausado' ||
+        req.body?.status === 'inadimplente'
+          ? req.body.status
+          : current.status;
+      const nextSubStatus: SubscriptionStatus =
+        req.body?.subscriptionStatus === 'em_dia' ||
+        req.body?.subscriptionStatus === 'pendente' ||
+        req.body?.subscriptionStatus === 'inadimplente' ||
+        req.body?.subscriptionStatus === 'isenta'
+          ? req.body.subscriptionStatus
+          : current.subscriptionStatus;
+      const nextCode =
+        req.body?.regenerateCode === true
+          ? generateAccessCode()
+          : req.body?.accessCode !== undefined
+            ? cleanString(req.body.accessCode, 20).toUpperCase() || current.accessCode
+            : current.accessCode;
+      const nextBrandName =
+        req.body?.brandName !== undefined
+          ? cleanString(req.body.brandName, 100)
+          : current.brandName || nextName;
+      const nextInvoiceUrl =
+        req.body?.asaasInvoiceUrl !== undefined
+          ? sanitizeExternalUrl(cleanString(req.body.asaasInvoiceUrl, 300))
+          : current.asaasInvoiceUrl || '';
+      const nextNotes =
+        req.body?.notes !== undefined ? cleanString(req.body.notes, 500) : current.notes || '';
+
+      const updatedMember: MemberRecord = {
+        ...current,
+        name: nextName,
+        whatsapp: nextWhatsapp,
+        whatsappNormalized: nextWhatsappNorm,
+        accessCode: nextCode,
+        status: nextStatus,
+        subscriptionStatus: nextSubStatus,
+        brandName: nextBrandName,
+        asaasInvoiceUrl: nextInvoiceUrl,
+        notes: nextNotes,
+        updatedAt: now,
+      };
+
+      await setDoc(memberRef, stripUndefined(updatedMember));
+
+      const brandId = current.brandId || `brand_${memberId}`;
+      const brandRef = doc(db, 'marcas', brandId);
+      const brandSnap = await getDoc(brandRef);
+      const existingBrand = brandSnap.exists() ? (brandSnap.data() as BrandProfile) : null;
+
+      const categoryId =
+        req.body?.categoryId !== undefined
+          ? cleanString(req.body.categoryId, 80)
+          : existingBrand?.categoryId || '';
+      let categoryName = existingBrand?.categoryName || 'Outros';
+      if (categoryId) {
+        const catSnap = await getDoc(doc(db, 'categorias', categoryId));
+        if (catSnap.exists()) {
+          categoryName = String(catSnap.data()?.title || 'Outros');
+        }
+      }
+
+      const nextLogo =
+        req.body?.logo !== undefined
+          ? cleanImageValue(req.body.logo, 200_000) || existingBrand?.logo || '/icon-512.png'
+          : existingBrand?.logo || '/icon-512.png';
+
+      const updatedBrand: BrandProfile = {
+        id: brandId,
+        memberId,
+        brandName: nextBrandName,
+        ownerName: nextName,
+        categoryId,
+        categoryName,
+        bio: req.body?.bio !== undefined ? cleanString(req.body.bio, 1200) : existingBrand?.bio || '',
+        keywords:
+          req.body?.keywords !== undefined
+            ? cleanKeywords(req.body.keywords)
+            : existingBrand?.keywords || [],
+        servicesSummary:
+          req.body?.servicesSummary !== undefined
+            ? cleanString(req.body.servicesSummary, 300)
+            : existingBrand?.servicesSummary || '',
+        city:
+          req.body?.city !== undefined ? cleanString(req.body.city, 80) : existingBrand?.city || '',
+        serviceMode:
+          req.body?.serviceMode === 'presencial' ||
+          req.body?.serviceMode === 'online' ||
+          req.body?.serviceMode === 'ambos'
+            ? req.body.serviceMode
+            : existingBrand?.serviceMode || 'ambos',
+        whatsapp: nextWhatsapp,
+        instagram:
+          req.body?.instagram !== undefined
+            ? cleanString(req.body.instagram, 120)
+            : existingBrand?.instagram || '',
+        website:
+          req.body?.website !== undefined
+            ? sanitizeExternalUrl(cleanString(req.body.website, 200))
+            : existingBrand?.website || '',
+        logo: nextLogo,
+        active:
+          req.body?.brandActive !== undefined
+            ? Boolean(req.body.brandActive)
+            : nextStatus === 'ativo',
+        featured:
+          req.body?.featured !== undefined
+            ? Boolean(req.body.featured)
+            : existingBrand?.featured || false,
+        createdAt: existingBrand?.createdAt || now,
+        updatedAt: now,
+      };
+
+      await setDoc(brandRef, stripUndefined(updatedBrand));
+
+      return res.json({ member: updatedMember, brand: updatedBrand });
+    } catch (err) {
+      console.error('[admin/members PATCH] error:', err);
+      return res.status(500).json({ error: 'Erro ao atualizar dados da membra.' });
+    }
+  });
+
+  app.delete('/api/admin/members/:memberId', requireAdmin, async (req, res) => {
+    try {
+      const memberId = cleanString(req.params.memberId, 100);
+      const memberSnap = await getDoc(doc(db, 'membros', memberId));
+      const brandId = memberSnap.exists() ? String(memberSnap.data()?.brandId || '') : '';
+
+      await Promise.all([
+        deleteDoc(doc(db, 'membros', memberId)),
+        brandId ? deleteDoc(doc(db, 'marcas', brandId)).catch(() => undefined) : Promise.resolve(),
+        deleteDoc(doc(db, 'vitrine_diaria', `daily_${memberId}`)).catch(() => undefined),
+      ]);
+
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/members DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao excluir membra.' });
+    }
+  });
+
+  app.post('/api/admin/pre-registrations/:id/approve', requireAdmin, async (req, res) => {
+    try {
+      const id = cleanString(req.params.id, 100);
+      const preRef = doc(db, 'pre_cadastros', id);
+      const preSnap = await getDoc(preRef);
+      if (!preSnap.exists()) {
+        return res.status(404).json({ error: 'Pré-cadastro não encontrado.' });
+      }
+      const pre = { id: preSnap.id, ...(preSnap.data() as Omit<PreRegistration, 'id'>) };
+      const now = Date.now();
+      const memberId = generateId('mem');
+      const brandId = `brand_${memberId}`;
+      const accessCode = generateAccessCode();
+
+      const catsSnap = await getDocs(collection(db, 'categorias'));
+      let matchedCatId = '';
+      let matchedCatName = pre.categoryName || 'Outros';
+      for (const d of catsSnap.docs) {
+        const title = String(d.data()?.title || '');
+        if (title.toLowerCase() === matchedCatName.toLowerCase()) {
+          matchedCatId = d.id;
+          matchedCatName = title;
+          break;
+        }
+      }
+
+      const memberDoc: MemberRecord = {
+        id: memberId,
+        name: pre.name,
+        whatsapp: pre.whatsapp,
+        whatsappNormalized: normalizePhoneBR(pre.whatsapp),
+        accessCode,
+        status: 'ativo',
+        subscriptionStatus: 'pendente',
+        brandId,
+        brandName: pre.brandName,
+        referredBy: pre.referredByName || '',
+        notes: pre.message || '',
+        joinedAt: now,
+        updatedAt: now,
+      };
+
+      const brandDoc: BrandProfile = {
+        id: brandId,
+        memberId,
+        brandName: pre.brandName,
+        ownerName: pre.name,
+        categoryId: matchedCatId,
+        categoryName: matchedCatName,
+        bio: pre.message || pre.services || '',
+        keywords: cleanKeywords(pre.services),
+        servicesSummary: pre.services || '',
+        city: pre.city || '',
+        serviceMode: 'ambos',
+        whatsapp: pre.whatsapp,
+        instagram: pre.instagram || '',
+        website: sanitizeExternalUrl(pre.website || ''),
+        logo: '/icon-512.png',
+        active: true,
+        featured: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await Promise.all([
+        setDoc(doc(db, 'membros', memberId), stripUndefined(memberDoc)),
+        setDoc(doc(db, 'marcas', brandId), stripUndefined(brandDoc)),
+        updateDoc(preRef, { status: 'aprovado', reviewedAt: now }),
+      ]);
+
+      return res.json({ member: memberDoc, brand: brandDoc });
+    } catch (err) {
+      console.error('[admin/pre-registrations/approve] error:', err);
+      return res.status(500).json({ error: 'Erro ao aprovar pré-cadastro.' });
+    }
+  });
+
+  app.patch('/api/admin/pre-registrations/:id', requireAdmin, async (req, res) => {
+    try {
+      const id = cleanString(req.params.id, 100);
+      const status: PreRegistrationStatus =
+        req.body?.status === 'pendente' ||
+        req.body?.status === 'aprovado' ||
+        req.body?.status === 'arquivado'
+          ? req.body.status
+          : 'arquivado';
+      await updateDoc(doc(db, 'pre_cadastros', id), { status, reviewedAt: Date.now() });
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/pre-registrations PATCH] error:', err);
+      return res.status(500).json({ error: 'Erro ao atualizar status do pré-cadastro.' });
+    }
+  });
+
+  app.delete('/api/admin/pre-registrations/:id', requireAdmin, async (req, res) => {
+    try {
+      const id = cleanString(req.params.id, 100);
+      await deleteDoc(doc(db, 'pre_cadastros', id));
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/pre-registrations DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao excluir registro.' });
+    }
+  });
+
+  app.delete('/api/admin/daily-posts/:postId', requireAdmin, async (req, res) => {
+    try {
+      const postId = cleanString(req.params.postId, 120);
+      await deleteDoc(doc(db, 'vitrine_diaria', postId));
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/daily-posts DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao remover publicação da Vitrine do Dia.' });
+    }
+  });
+
+  app.post('/api/admin/events', requireAdmin, async (req, res) => {
+    try {
+      const title = cleanString(req.body?.title, 140);
+      const description = cleanString(req.body?.description, 1500);
+      const dateBr = cleanString(req.body?.dateBr, 20);
+      const timeBr = cleanString(req.body?.timeBr, 20);
+      const location = cleanString(req.body?.location, 200);
+      const priceInfo = cleanString(req.body?.priceInfo, 100);
+      const maxSpotsNum = Number(req.body?.maxSpots);
+      const maxSpots =
+        Number.isFinite(maxSpotsNum) && maxSpotsNum > 0 ? Math.floor(maxSpotsNum) : undefined;
+      const image = cleanImageValue(req.body?.image, 200_000);
+      const active = req.body?.active !== false;
+
+      if (!title || !dateBr) {
+        return res.status(400).json({ error: 'Informe o título e a data do evento (DD/MM/AAAA).' });
+      }
+
+      const id = generateId('ev');
+      const now = Date.now();
+      const eventDoc: CommunityEvent = {
+        id,
+        title,
+        description,
+        dateBr,
+        timeBr,
+        location,
+        priceInfo,
+        maxSpots,
+        image,
+        active,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await setDoc(doc(db, 'eventos', id), stripUndefined(eventDoc));
+      return res.status(201).json({ event: eventDoc });
+    } catch (err) {
+      console.error('[admin/events POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao criar evento.' });
+    }
+  });
+
+  app.patch('/api/admin/events/:eventId', requireAdmin, async (req, res) => {
+    try {
+      const eventId = cleanString(req.params.eventId, 100);
+      const evRef = doc(db, 'eventos', eventId);
+      const snap = await getDoc(evRef);
+      if (!snap.exists()) {
+        return res.status(404).json({ error: 'Evento não encontrado.' });
+      }
+      const current = { id: snap.id, ...(snap.data() as Omit<CommunityEvent, 'id'>) };
+      const maxSpotsNum =
+        req.body?.maxSpots !== undefined ? Number(req.body.maxSpots) : current.maxSpots;
+      const updated: CommunityEvent = {
+        ...current,
+        title: req.body?.title !== undefined ? cleanString(req.body.title, 140) : current.title,
+        description:
+          req.body?.description !== undefined
+            ? cleanString(req.body.description, 1500)
+            : current.description,
+        dateBr: req.body?.dateBr !== undefined ? cleanString(req.body.dateBr, 20) : current.dateBr,
+        timeBr: req.body?.timeBr !== undefined ? cleanString(req.body.timeBr, 20) : current.timeBr,
+        location:
+          req.body?.location !== undefined
+            ? cleanString(req.body.location, 200)
+            : current.location,
+        priceInfo:
+          req.body?.priceInfo !== undefined
+            ? cleanString(req.body.priceInfo, 100)
+            : current.priceInfo,
+        maxSpots:
+          maxSpotsNum && Number.isFinite(maxSpotsNum) && maxSpotsNum > 0
+            ? Math.floor(maxSpotsNum)
+            : undefined,
+        image:
+          req.body?.image !== undefined
+            ? cleanImageValue(req.body.image, 200_000)
+            : current.image || '',
+        active: req.body?.active !== undefined ? Boolean(req.body.active) : current.active,
+        updatedAt: Date.now(),
+      };
+      await setDoc(evRef, stripUndefined(updated));
+      return res.json({ event: updated });
+    } catch (err) {
+      console.error('[admin/events PATCH] error:', err);
+      return res.status(500).json({ error: 'Erro ao atualizar evento.' });
+    }
+  });
+
+  app.delete('/api/admin/events/:eventId', requireAdmin, async (req, res) => {
+    try {
+      const eventId = cleanString(req.params.eventId, 100);
+      await deleteDoc(doc(db, 'eventos', eventId));
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/events DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao excluir evento.' });
+    }
+  });
+
+  app.delete('/api/admin/event-interests/:interestId', requireAdmin, async (req, res) => {
+    try {
+      const interestId = cleanString(req.params.interestId, 160);
+      await deleteDoc(doc(db, 'eventos_interesses', interestId));
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/event-interests DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao remover interessada.' });
+    }
+  });
+
+  app.post('/api/admin/categories', requireAdmin, async (req, res) => {
+    try {
+      const title = cleanString(req.body?.title, 80);
+      const order = Number.isFinite(Number(req.body?.order)) ? Number(req.body.order) : 99;
+      if (!title) {
+        return res.status(400).json({ error: 'Informe o nome da categoria.' });
+      }
+      const id = cleanString(req.body?.id, 80) || generateId('cat');
+      const catDoc: BusinessCategory = {
+        id,
+        title,
+        order,
+        active: req.body?.active !== false,
+      };
+      await setDoc(doc(db, 'categorias', id), catDoc);
+      return res.status(201).json({ category: catDoc });
+    } catch (err) {
+      console.error('[admin/categories POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao salvar categoria.' });
+    }
+  });
+
+  app.delete('/api/admin/categories/:id', requireAdmin, async (req, res) => {
+    try {
+      const id = cleanString(req.params.id, 80);
+      await deleteDoc(doc(db, 'categorias', id));
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/categories DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao excluir categoria.' });
+    }
+  });
+
+  app.put('/api/admin/settings', requireAdmin, async (req, res) => {
+    try {
+      const body = (req.body || {}) as Record<string, any>;
+
+      const routeKeys: Array<'vitrine' | 'site' | 'clube' | 'admin'> = [
+        'vitrine',
+        'site',
+        'clube',
+        'admin',
+      ];
+      const cleanedPageThemes: Record<string, Record<string, unknown>> = {};
+      if (body.pageThemes && typeof body.pageThemes === 'object') {
+        for (const rk of routeKeys) {
+          const rawTheme = (body.pageThemes as Record<string, any>)[rk];
+          if (rawTheme && typeof rawTheme === 'object') {
+            const bgMode =
+              rawTheme.backgroundMode === 'none' || rawTheme.backgroundMode === 'custom'
+                ? rawTheme.backgroundMode
+                : 'inherit';
+            cleanedPageThemes[rk] = stripUndefined({
+              enabled: Boolean(rawTheme.enabled),
+              backgroundMode: bgMode,
+              backgroundImage:
+                bgMode === 'custom' ? cleanImageValue(rawTheme.backgroundImage, 145_000) : '',
+              darkMode: typeof rawTheme.darkMode === 'boolean' ? rawTheme.darkMode : undefined,
+              primaryColor: cleanString(rawTheme.primaryColor, 30),
+              buttonColor: cleanString(rawTheme.buttonColor, 30),
+              glassColor: cleanString(rawTheme.glassColor, 40),
+              textColor: cleanString(rawTheme.textColor, 30),
+              brandTextColor: cleanString(rawTheme.brandTextColor, 30),
+              categoryTextColor: cleanString(rawTheme.categoryTextColor, 30),
+              detailsColor: cleanString(rawTheme.detailsColor, 30),
+            });
+          }
+        }
+      }
+
+      const cleaned: Record<string, any> = {
+        brandName: cleanString(body.brandName, 100) || 'Damas em movimento',
+        slogan: cleanString(body.slogan, 240),
+        slug: cleanString(body.slug, 80) || 'damas-em-movimento',
+        logo: cleanImageValue(body.logo, 150_000) || '/icon-512.png',
+        backgroundImage: cleanImageValue(body.backgroundImage, 160_000),
+        primaryColor: cleanString(body.primaryColor, 30) || '#865d39',
+        buttonColor: cleanString(body.buttonColor, 30) || '#865d39',
+        glassColor: cleanString(body.glassColor, 40) || '#161210',
+        textColor: cleanString(body.textColor, 30) || '#f5f0ea',
+        categoryTextColor: cleanString(body.categoryTextColor, 30),
+        brandTextColor: cleanString(body.brandTextColor, 30),
+        detailsColor: cleanString(body.detailsColor, 30),
+        darkMode: Boolean(body.darkMode),
+        pageThemes: cleanedPageThemes,
+        adminWhatsapp: cleanString(body.adminWhatsapp, 30),
+        instagramUrl: cleanString(body.instagramUrl, 160),
+        introEnabled: Boolean(body.introEnabled),
+        introTitle: cleanString(body.introTitle, 120),
+        introSubtitle: cleanString(body.introSubtitle, 120),
+        introDescription: cleanString(body.introDescription, 400),
+        introButtonText: cleanString(body.introButtonText, 80),
+        introBottomText: cleanString(body.introBottomText, 120),
+        siteHeroBadge: cleanString(body.siteHeroBadge, 100),
+        siteHeroTitle: cleanString(body.siteHeroTitle, 180),
+        siteHeroSubtitle: cleanString(body.siteHeroSubtitle, 500),
+        siteAboutTitle: cleanString(body.siteAboutTitle, 160),
+        siteAboutText: cleanString(body.siteAboutText, 1200),
+        siteMembersCountLabel: cleanString(body.siteMembersCountLabel, 60),
+        sitePillarsTitle: cleanString(body.sitePillarsTitle, 160),
+        siteCtaTitle: cleanString(body.siteCtaTitle, 160),
+        siteCtaText: cleanString(body.siteCtaText, 400),
+        showcaseSubtitle: cleanString(body.showcaseSubtitle, 240),
+        showcaseJoinLabel: cleanString(body.showcaseJoinLabel, 80),
+        footerButtonsEnabled: Boolean(body.footerButtonsEnabled),
+        footerBtn1Enabled: Boolean(body.footerBtn1Enabled),
+        footerBtn1Label: cleanString(body.footerBtn1Label, 60),
+        footerBtn1Image: cleanImageValue(body.footerBtn1Image, 130_000),
+        footerBtn2Enabled: Boolean(body.footerBtn2Enabled),
+        footerBtn2Label: cleanString(body.footerBtn2Label, 60),
+        footerBtn2Image: cleanImageValue(body.footerBtn2Image, 130_000),
+        asaasMonthlyPrice: Number.isFinite(Number(body.asaasMonthlyPrice))
+          ? Number(body.asaasMonthlyPrice)
+          : 49.9,
+        asaasToleranceDays: Number.isFinite(Number(body.asaasToleranceDays))
+          ? Number(body.asaasToleranceDays)
+          : 5,
+        asaasEnabled: Boolean(body.asaasEnabled),
+      };
+
+      const payloadToSave = stripUndefined(cleaned);
+      const byteSize = Buffer.byteLength(JSON.stringify(payloadToSave), 'utf8');
+      if (byteSize > 980_000) {
+        return res.status(400).json({
+          error:
+            'As imagens de configuração juntas passaram do limite gratuito do banco. Remova ou reenvie uma das imagens de fundo para comprimir automaticamente.',
+        });
+      }
+
+      await setDoc(doc(db, 'configuracoes', 'geral'), payloadToSave, { merge: true });
+      return res.json({ settings: cleaned });
+    } catch (err) {
+      console.error('[admin/settings PUT] error:', err);
+      return res.status(500).json({ error: 'Erro ao salvar configurações.' });
+    }
+  });
+
+  // ===========================================================================
+  // ASAAS WEBHOOK ENDPOINT (Prepared for Phase 2 Activation)
+  // ===========================================================================
+
+  app.post('/api/webhooks/asaas', async (req, res) => {
+    const expectedToken = (process.env.ASAAS_WEBHOOK_TOKEN || '').trim();
+    if (!expectedToken) {
+      return res.status(503).json({
+        error:
+          'Webhook do Asaas aguardando ativação (configure ASAAS_WEBHOOK_TOKEN no servidor).',
+      });
+    }
+    const receivedToken = String(req.headers['asaas-access-token'] || '').trim();
+    if (!receivedToken || !safeEqualStrings(receivedToken, expectedToken)) {
+      return res.status(401).json({ error: 'Token de webhook inválido.' });
+    }
+
+    try {
+      const event = String(req.body?.event || '');
+      const payment = req.body?.payment || {};
+      const customerId = cleanString(payment.customer, 120);
+      const subscriptionId = cleanString(payment.subscription, 120);
+      const invoiceUrl = sanitizeExternalUrl(cleanString(payment.invoiceUrl, 300));
+
+      if (!customerId && !subscriptionId) {
+        return res.json({ received: true, ignored: true });
+      }
+
+      const membersSnap = await getDocs(collection(db, 'membros'));
+      const matched = membersSnap.docs.find((d) => {
+        const m = d.data() as MemberRecord;
+        return (
+          (subscriptionId && m.asaasSubscriptionId === subscriptionId) ||
+          (customerId && m.asaasCustomerId === customerId)
+        );
+      });
+
+      if (!matched) {
+        return res.json({ received: true, matched: false });
+      }
+
+      const member = matched.data() as MemberRecord;
+      const now = Date.now();
+
+      if (event === 'PAYMENT_CONFIRMED' || event === 'PAYMENT_RECEIVED') {
+        await updateDoc(doc(db, 'membros', matched.id), {
+          status: 'ativo',
+          subscriptionStatus: 'em_dia',
+          asaasInvoiceUrl: invoiceUrl || member.asaasInvoiceUrl || '',
+          updatedAt: now,
+        });
+        if (member.brandId) {
+          await updateDoc(doc(db, 'marcas', member.brandId), { active: true, updatedAt: now }).catch(
+            () => undefined
+          );
+        }
+      } else if (event === 'PAYMENT_OVERDUE') {
+        await updateDoc(doc(db, 'membros', matched.id), {
+          status: 'inadimplente',
+          subscriptionStatus: 'inadimplente',
+          asaasInvoiceUrl: invoiceUrl || member.asaasInvoiceUrl || '',
+          updatedAt: now,
+        });
+        if (member.brandId) {
+          await updateDoc(doc(db, 'marcas', member.brandId), {
+            active: false,
+            updatedAt: now,
+          }).catch(() => undefined);
+        }
+      }
+
+      return res.json({ received: true, matched: true });
+    } catch (err) {
+      console.error('[webhooks/asaas] error:', err);
+      return res.status(500).json({ error: 'Erro ao processar webhook Asaas.' });
+    }
+  });
+
+  // Never let unknown /api/* requests fall through to index.html
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'Rota de API não encontrada.' });
+  });
+
+  return app;
+}
+
+const app = createApiApp();
+export default app;

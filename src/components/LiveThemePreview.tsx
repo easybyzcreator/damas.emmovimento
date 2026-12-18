@@ -469,10 +469,10 @@ export const LiveThemePreview: React.FC<LiveThemePreviewProps> = ({
                     {clubSubTab === 'directory' && (
                       <div className="space-y-3">
                         <div
-                          className="rounded-2xl border backdrop-blur-xl px-3.5 py-2.5 flex items-center gap-2"
-                          style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
+                          className="rounded-2xl border-2 backdrop-blur-xl px-3.5 py-2.5 flex items-center gap-2"
+                          style={{ backgroundColor: theme.cardBg, borderColor: '#25D366' }}
                         >
-                          <Search size={14} style={{ color: theme.primary }} />
+                          <Search size={14} style={{ color: '#25D366' }} />
                           <input
                             type="text"
                             value={clubSearch}

@@ -1115,10 +1115,10 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
               </div>
 
               <div
-                className="flex items-center rounded-2xl border px-3.5"
-                style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder }}
+                className="flex items-center rounded-2xl border-2 px-3.5 transition-shadow focus-within:shadow-[0_0_0_3px_rgba(37,211,102,0.22)]"
+                style={{ backgroundColor: theme.inputBg, borderColor: '#25D366' }}
               >
-                <Search size={17} className="shrink-0" style={{ color: theme.primary }} />
+                <Search size={17} className="shrink-0" style={{ color: '#25D366' }} />
                 <input
                   type="text"
                   value={dirSearch}

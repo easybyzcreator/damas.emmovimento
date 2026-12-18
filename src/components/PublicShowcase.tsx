@@ -331,8 +331,8 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
       {/* Clean Search Bar — centered in max-w-2xl column */}
       <div className="w-full max-w-2xl mx-auto mb-8 space-y-2.5">
         <div
-          className="relative flex items-center rounded-full border backdrop-blur-xl shadow-sm overflow-hidden"
-          style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
+          className="relative flex items-center rounded-full border-2 backdrop-blur-xl shadow-sm overflow-hidden transition-shadow focus-within:shadow-[0_0_0_3px_rgba(37,211,102,0.22)]"
+          style={{ backgroundColor: theme.cardBg, borderColor: '#25D366' }}
         >
           <Search size={17} className="ml-4 shrink-0" style={{ color: theme.brandText }} />
           <input

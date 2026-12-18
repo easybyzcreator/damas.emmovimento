@@ -137,6 +137,43 @@ interface PreRegistration {
   reviewedAt?: number;
 }
 
+type PaymentMethodType = 'pix' | 'boleto' | 'cartao' | 'dinheiro' | 'outro';
+
+interface FinancialPayment {
+  id: string;
+  memberId: string;
+  memberName: string;
+  brandName: string;
+  dateBr: string;
+  receivedAt: number;
+  grossAmount: number;
+  asaasFee1: number;
+  asaasFee2: number;
+  netAmount: number;
+  paymentMethod: PaymentMethodType;
+  source: 'manual' | 'asaas';
+  asaasPaymentId?: string;
+  notes?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+interface CommissionPayoutRecord {
+  id: string;
+  cycleKey: string;
+  startDateBr: string;
+  endDateBr: string;
+  payoutDateBr: string;
+  installmentsCount: number;
+  grossTotal: number;
+  feesTotal: number;
+  netTotal: number;
+  commissionRate: number;
+  commissionAmount: number;
+  paidAt: number;
+  notes?: string;
+}
+
 // --- Firebase Client Initialization (scoped public Firebase web config for app-damas-em-movimento) ---
 
 const firebaseConfig = {
@@ -190,6 +227,58 @@ function sanitizeExternalUrl(raw?: string): string {
   } catch {
     return '';
   }
+}
+
+function roundMoney(value: number): number {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
+function parseDateBrToUtcMs(dateBr: string): number | null {
+  const match = String(dateBr || '')
+    .trim()
+    .match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!match) return null;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const dt = new Date(Date.UTC(year, month - 1, day, 15, 0, 0));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month - 1 ||
+    dt.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return dt.getTime();
+}
+
+function formatIsoOrNowToDateBr(isoDate?: string): string {
+  const m = String(isoDate || '')
+    .trim()
+    .match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) {
+    return `${m[3]}/${m[2]}/${m[1]}`;
+  }
+  const parts = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).formatToParts(new Date());
+  const d = parts.find((p) => p.type === 'day')?.value || '01';
+  const mo = parts.find((p) => p.type === 'month')?.value || '01';
+  const y = parts.find((p) => p.type === 'year')?.value || '2026';
+  return `${d}/${mo}/${y}`;
+}
+
+function sanitizePaymentMethod(raw: unknown): PaymentMethodType {
+  const s = String(raw || '').trim().toLowerCase();
+  if (s === 'pix' || s === 'boleto' || s === 'cartao' || s === 'dinheiro' || s === 'outro') {
+    return s;
+  }
+  if (s === 'credit_card' || s === 'debit_card') return 'cartao';
+  return 'pix';
 }
 
 // --- Session & Crypto Helpers ---
@@ -505,7 +594,10 @@ async function requireMember(req: AuthedRequest, res: Response, next: NextFuncti
       exp = matched.exp;
     }
 
-    const { activeSessions: _ignored, ...memberFields } = rawData;
+    const { activeSessions: _ignored, payments: _ignoredPayments, ...memberFields } = rawData as Omit<
+      MemberRecord,
+      'id'
+    > & { activeSessions?: unknown; payments?: unknown };
     const member: MemberRecord = { id: memberSnap.id, ...memberFields };
     if (member.status !== 'ativo') {
       return res.status(403).json({
@@ -1163,14 +1255,35 @@ export function createApiApp(): Express {
         getDocs(collection(db, 'categorias')),
       ]);
 
+      const allPayments: FinancialPayment[] = [];
       const members: MemberRecord[] = membersSnap.docs
         .map((d) => {
-          const { activeSessions: _ignored, ...rest } = d.data() as Omit<MemberRecord, 'id'> & {
+          const {
+            activeSessions: _ignored,
+            payments: rawPayments,
+            ...rest
+          } = d.data() as Omit<MemberRecord, 'id'> & {
             activeSessions?: unknown;
+            payments?: unknown;
           };
+          if (Array.isArray(rawPayments)) {
+            for (const p of rawPayments) {
+              if (p && typeof p === 'object' && typeof (p as FinancialPayment).id === 'string') {
+                const pay = p as FinancialPayment;
+                allPayments.push({
+                  ...pay,
+                  memberId: pay.memberId || d.id,
+                  memberName: pay.memberName || rest.name || '',
+                  brandName: pay.brandName || rest.brandName || '',
+                });
+              }
+            }
+          }
           return { id: d.id, ...rest };
         })
         .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+
+      allPayments.sort((a, b) => (b.receivedAt || b.createdAt) - (a.receivedAt || a.createdAt));
 
       const brands: BrandProfile[] = brandsSnap.docs
         .map((d) => ({ id: d.id, ...(d.data() as Omit<BrandProfile, 'id'>) }))
@@ -1200,6 +1313,7 @@ export function createApiApp(): Express {
         events,
         eventInterests,
         categories,
+        payments: allPayments,
         asaasConfigured: Boolean(
           (process.env.ASAAS_API_KEY || '').trim() && (process.env.ASAAS_WEBHOOK_TOKEN || '').trim()
         ),
@@ -1327,8 +1441,13 @@ export function createApiApp(): Express {
       }
       const rawCurrent = memberSnap.data() as Omit<MemberRecord, 'id'> & {
         activeSessions?: StoredSession[];
+        payments?: FinancialPayment[];
       };
-      const { activeSessions: existingSessions, ...currentFields } = rawCurrent;
+      const {
+        activeSessions: existingSessions,
+        payments: existingPayments,
+        ...currentFields
+      } = rawCurrent;
       const current: MemberRecord = { id: memberSnap.id, ...currentFields };
       const now = Date.now();
 
@@ -1386,6 +1505,7 @@ export function createApiApp(): Express {
         stripUndefined({
           ...updatedMember,
           activeSessions: codeChanged ? [] : existingSessions || [],
+          payments: Array.isArray(existingPayments) ? existingPayments : [],
         })
       );
 
@@ -1590,6 +1710,50 @@ export function createApiApp(): Express {
     }
   });
 
+  app.patch('/api/admin/daily-posts/:postId', requireAdmin, async (req, res) => {
+    try {
+      const postId = cleanString(req.params.postId, 120);
+      const postRef = doc(db, 'vitrine_diaria', postId);
+      const postSnap = await getDoc(postRef);
+      if (!postSnap.exists()) {
+        return res.status(404).json({ error: 'Publicação não encontrada.' });
+      }
+      const existing = { id: postSnap.id, ...(postSnap.data() as Omit<DailyShowcasePost, 'id'>) };
+      const text =
+        req.body?.text !== undefined ? cleanString(req.body.text, 1500) : existing.text || '';
+      const rawImages = Array.isArray(req.body?.images) ? req.body.images : existing.images || [];
+      if (rawImages.length > 5) {
+        return res.status(400).json({ error: 'Máximo de 5 imagens por publicação.' });
+      }
+      const cleanedImages = rawImages
+        .map((img: unknown) => cleanImageValue(img, 195_000))
+        .filter(Boolean);
+      if (cleanedImages.length === 0 && !text) {
+        return res
+          .status(400)
+          .json({ error: 'A publicação precisa ter pelo menos 1 imagem ou um texto.' });
+      }
+      const totalChars =
+        cleanedImages.reduce((acc: number, s: string) => acc + s.length, 0) + text.length;
+      if (totalChars > 920_000) {
+        return res.status(413).json({
+          error: 'As imagens juntas ultrapassam o limite. Tente usar imagens um pouco mais leves.',
+        });
+      }
+      const updated: DailyShowcasePost = {
+        ...existing,
+        text,
+        images: cleanedImages,
+        updatedAt: Date.now(),
+      };
+      await setDoc(postRef, stripUndefined(updated));
+      return res.json({ post: updated });
+    } catch (err) {
+      console.error('[admin/daily-posts PATCH] error:', err);
+      return res.status(500).json({ error: 'Erro ao editar publicação da Vitrine do Dia.' });
+    }
+  });
+
   app.delete('/api/admin/daily-posts/:postId', requireAdmin, async (req, res) => {
     try {
       const postId = cleanString(req.params.postId, 120);
@@ -1598,6 +1762,290 @@ export function createApiApp(): Express {
     } catch (err) {
       console.error('[admin/daily-posts DELETE] error:', err);
       return res.status(500).json({ error: 'Erro ao remover publicação da Vitrine do Dia.' });
+    }
+  });
+
+  // --- Financial & Commission Payment Routes (stored on membros/{memberId}.payments & configuracoes/geral) ---
+
+  app.post('/api/admin/payments', requireAdmin, async (req, res) => {
+    try {
+      const memberId = cleanString(req.body?.memberId, 100);
+      const dateBr = cleanString(req.body?.dateBr, 20);
+      const receivedAt = parseDateBrToUtcMs(dateBr);
+      const grossRaw = Number(req.body?.grossAmount);
+      const fee1Raw = req.body?.asaasFee1 !== undefined ? Number(req.body.asaasFee1) : 1.99;
+      const fee2Raw = req.body?.asaasFee2 !== undefined ? Number(req.body.asaasFee2) : 0.99;
+      const paymentMethod = sanitizePaymentMethod(req.body?.paymentMethod);
+      const notes = cleanString(req.body?.notes, 300);
+      const markMemberPaid = req.body?.markMemberPaid !== false;
+
+      if (!memberId) {
+        return res.status(400).json({ error: 'Selecione a membra que realizou o pagamento.' });
+      }
+      if (!receivedAt) {
+        return res.status(400).json({ error: 'Informe uma data válida no formato DD/MM/AAAA.' });
+      }
+      if (!Number.isFinite(grossRaw) || grossRaw <= 0 || grossRaw > 100_000) {
+        return res.status(400).json({ error: 'Informe um valor recebido válido maior que zero.' });
+      }
+      if (!Number.isFinite(fee1Raw) || fee1Raw < 0 || fee1Raw > 1000) {
+        return res.status(400).json({ error: 'Taxa Asaas 1 inválida.' });
+      }
+      if (!Number.isFinite(fee2Raw) || fee2Raw < 0 || fee2Raw > 1000) {
+        return res.status(400).json({ error: 'Taxa Asaas 2 inválida.' });
+      }
+
+      const memberRef = doc(db, 'membros', memberId);
+      const memberSnap = await getDoc(memberRef);
+      if (!memberSnap.exists()) {
+        return res.status(404).json({ error: 'Membra não encontrada.' });
+      }
+      const memberData = memberSnap.data() as Omit<MemberRecord, 'id'> & {
+        payments?: FinancialPayment[];
+      };
+      const existingPayments = Array.isArray(memberData.payments) ? memberData.payments : [];
+
+      const grossAmount = roundMoney(grossRaw);
+      const asaasFee1 = roundMoney(fee1Raw);
+      const asaasFee2 = roundMoney(fee2Raw);
+      const netAmount = roundMoney(Math.max(0, grossAmount - asaasFee1 - asaasFee2));
+      const now = Date.now();
+
+      const newPayment: FinancialPayment = stripUndefined({
+        id: generateId('pay'),
+        memberId,
+        memberName: memberData.name || '',
+        brandName: memberData.brandName || memberData.name || '',
+        dateBr,
+        receivedAt,
+        grossAmount,
+        asaasFee1,
+        asaasFee2,
+        netAmount,
+        paymentMethod,
+        source: 'manual',
+        notes,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      const nextPayments = [...existingPayments, newPayment].slice(-240);
+      const memberPatch: Record<string, any> = {
+        payments: nextPayments,
+        updatedAt: now,
+      };
+      if (markMemberPaid) {
+        memberPatch.status = 'ativo';
+        memberPatch.subscriptionStatus = 'em_dia';
+      }
+
+      await updateDoc(memberRef, memberPatch);
+      if (markMemberPaid && memberData.brandId) {
+        await updateDoc(doc(db, 'marcas', memberData.brandId), {
+          active: true,
+          updatedAt: now,
+        }).catch(() => undefined);
+      }
+
+      return res.status(201).json({ payment: newPayment });
+    } catch (err) {
+      console.error('[admin/payments POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao registrar recebimento.' });
+    }
+  });
+
+  app.patch('/api/admin/payments/:memberId/:paymentId', requireAdmin, async (req, res) => {
+    try {
+      const memberId = cleanString(req.params.memberId, 100);
+      const paymentId = cleanString(req.params.paymentId, 100);
+      const memberRef = doc(db, 'membros', memberId);
+      const memberSnap = await getDoc(memberRef);
+      if (!memberSnap.exists()) {
+        return res.status(404).json({ error: 'Membra não encontrada.' });
+      }
+      const memberData = memberSnap.data() as Omit<MemberRecord, 'id'> & {
+        payments?: FinancialPayment[];
+      };
+      const existingPayments = Array.isArray(memberData.payments) ? memberData.payments : [];
+      const idx = existingPayments.findIndex((p) => p.id === paymentId);
+      if (idx === -1) {
+        return res.status(404).json({ error: 'Lançamento financeiro não encontrado.' });
+      }
+      const current = existingPayments[idx];
+      const nextDateBr =
+        req.body?.dateBr !== undefined ? cleanString(req.body.dateBr, 20) : current.dateBr;
+      const nextReceivedAt = parseDateBrToUtcMs(nextDateBr);
+      if (!nextReceivedAt) {
+        return res.status(400).json({ error: 'Informe uma data válida no formato DD/MM/AAAA.' });
+      }
+      const grossRaw =
+        req.body?.grossAmount !== undefined ? Number(req.body.grossAmount) : current.grossAmount;
+      const fee1Raw =
+        req.body?.asaasFee1 !== undefined ? Number(req.body.asaasFee1) : current.asaasFee1;
+      const fee2Raw =
+        req.body?.asaasFee2 !== undefined ? Number(req.body.asaasFee2) : current.asaasFee2;
+      if (!Number.isFinite(grossRaw) || grossRaw <= 0 || grossRaw > 100_000) {
+        return res.status(400).json({ error: 'Valor recebido inválido.' });
+      }
+      if (!Number.isFinite(fee1Raw) || fee1Raw < 0 || !Number.isFinite(fee2Raw) || fee2Raw < 0) {
+        return res.status(400).json({ error: 'Taxas Asaas inválidas.' });
+      }
+
+      const grossAmount = roundMoney(grossRaw);
+      const asaasFee1 = roundMoney(fee1Raw);
+      const asaasFee2 = roundMoney(fee2Raw);
+      const netAmount = roundMoney(Math.max(0, grossAmount - asaasFee1 - asaasFee2));
+
+      const updatedPayment: FinancialPayment = stripUndefined({
+        ...current,
+        memberName: memberData.name || current.memberName,
+        brandName: memberData.brandName || current.brandName,
+        dateBr: nextDateBr,
+        receivedAt: nextReceivedAt,
+        grossAmount,
+        asaasFee1,
+        asaasFee2,
+        netAmount,
+        paymentMethod:
+          req.body?.paymentMethod !== undefined
+            ? sanitizePaymentMethod(req.body.paymentMethod)
+            : current.paymentMethod,
+        notes: req.body?.notes !== undefined ? cleanString(req.body.notes, 300) : current.notes || '',
+        updatedAt: Date.now(),
+      });
+
+      const nextPayments = [...existingPayments];
+      nextPayments[idx] = updatedPayment;
+      await updateDoc(memberRef, { payments: nextPayments, updatedAt: Date.now() });
+
+      return res.json({ payment: updatedPayment });
+    } catch (err) {
+      console.error('[admin/payments PATCH] error:', err);
+      return res.status(500).json({ error: 'Erro ao atualizar lançamento financeiro.' });
+    }
+  });
+
+  app.delete('/api/admin/payments/:memberId/:paymentId', requireAdmin, async (req, res) => {
+    try {
+      const memberId = cleanString(req.params.memberId, 100);
+      const paymentId = cleanString(req.params.paymentId, 100);
+      const memberRef = doc(db, 'membros', memberId);
+      const memberSnap = await getDoc(memberRef);
+      if (!memberSnap.exists()) {
+        return res.status(404).json({ error: 'Membra não encontrada.' });
+      }
+      const memberData = memberSnap.data() as { payments?: FinancialPayment[] };
+      const existingPayments = Array.isArray(memberData.payments) ? memberData.payments : [];
+      const nextPayments = existingPayments.filter((p) => p.id !== paymentId);
+      await updateDoc(memberRef, { payments: nextPayments, updatedAt: Date.now() });
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/payments DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao excluir lançamento financeiro.' });
+    }
+  });
+
+  app.put('/api/admin/financial-config', requireAdmin, async (req, res) => {
+    try {
+      const rateRaw = Number(req.body?.commissionRate);
+      const fee1Raw = Number(req.body?.asaasFee1);
+      const fee2Raw = Number(req.body?.asaasFee2);
+
+      const commissionRate =
+        Number.isFinite(rateRaw) && rateRaw >= 0 && rateRaw <= 100 ? roundMoney(rateRaw) : 10;
+      const asaasFee1 =
+        Number.isFinite(fee1Raw) && fee1Raw >= 0 && fee1Raw <= 500 ? roundMoney(fee1Raw) : 1.99;
+      const asaasFee2 =
+        Number.isFinite(fee2Raw) && fee2Raw >= 0 && fee2Raw <= 500 ? roundMoney(fee2Raw) : 0.99;
+      const commissionBeneficiary = cleanString(req.body?.commissionBeneficiary, 120);
+      const commissionPixKey = cleanString(req.body?.commissionPixKey, 160);
+
+      const config = {
+        commissionRate,
+        asaasFee1,
+        asaasFee2,
+        commissionBeneficiary,
+        commissionPixKey,
+      };
+      await setDoc(doc(db, 'configuracoes', 'geral'), config, { merge: true });
+      return res.json({ ok: true, config });
+    } catch (err) {
+      console.error('[admin/financial-config PUT] error:', err);
+      return res.status(500).json({ error: 'Erro ao salvar configurações financeiras.' });
+    }
+  });
+
+  app.post('/api/admin/commission-payouts', requireAdmin, async (req, res) => {
+    try {
+      const cycleKey = cleanString(req.body?.cycleKey, 20);
+      const startDateBr = cleanString(req.body?.startDateBr, 20);
+      const endDateBr = cleanString(req.body?.endDateBr, 20);
+      const payoutDateBr = cleanString(req.body?.payoutDateBr, 20);
+      const installmentsCount = Math.max(0, Math.floor(Number(req.body?.installmentsCount) || 0));
+      const grossTotal = roundMoney(Math.max(0, Number(req.body?.grossTotal) || 0));
+      const feesTotal = roundMoney(Math.max(0, Number(req.body?.feesTotal) || 0));
+      const netTotal = roundMoney(Math.max(0, Number(req.body?.netTotal) || 0));
+      const commissionRate = roundMoney(
+        Math.min(100, Math.max(0, Number(req.body?.commissionRate) || 0))
+      );
+      const commissionAmount = roundMoney(Math.max(0, Number(req.body?.commissionAmount) || 0));
+      const notes = cleanString(req.body?.notes, 300);
+
+      if (!startDateBr || !endDateBr || !payoutDateBr) {
+        return res.status(400).json({ error: 'Datas do ciclo de comissão inválidas.' });
+      }
+
+      const settingsRef = doc(db, 'configuracoes', 'geral');
+      const snap = await getDoc(settingsRef);
+      const existing =
+        snap.exists() && Array.isArray(snap.data()?.commissionPayouts)
+          ? (snap.data()?.commissionPayouts as CommissionPayoutRecord[])
+          : [];
+
+      const payout: CommissionPayoutRecord = stripUndefined({
+        id: generateId('com'),
+        cycleKey: cycleKey || `${startDateBr}_${endDateBr}`,
+        startDateBr,
+        endDateBr,
+        payoutDateBr,
+        installmentsCount,
+        grossTotal,
+        feesTotal,
+        netTotal,
+        commissionRate,
+        commissionAmount,
+        paidAt: Date.now(),
+        notes,
+      });
+
+      const nextPayouts = [payout, ...existing.filter((p) => p.cycleKey !== payout.cycleKey)].slice(
+        0,
+        48
+      );
+
+      await setDoc(settingsRef, { commissionPayouts: nextPayouts }, { merge: true });
+      return res.status(201).json({ payout, commissionPayouts: nextPayouts });
+    } catch (err) {
+      console.error('[admin/commission-payouts POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao registrar pagamento da comissão.' });
+    }
+  });
+
+  app.delete('/api/admin/commission-payouts/:payoutId', requireAdmin, async (req, res) => {
+    try {
+      const payoutId = cleanString(req.params.payoutId, 100);
+      const settingsRef = doc(db, 'configuracoes', 'geral');
+      const snap = await getDoc(settingsRef);
+      const existing =
+        snap.exists() && Array.isArray(snap.data()?.commissionPayouts)
+          ? (snap.data()?.commissionPayouts as CommissionPayoutRecord[])
+          : [];
+      const nextPayouts = existing.filter((p) => p.id !== payoutId);
+      await setDoc(settingsRef, { commissionPayouts: nextPayouts }, { merge: true });
+      return res.json({ ok: true, commissionPayouts: nextPayouts });
+    } catch (err) {
+      console.error('[admin/commission-payouts DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao estornar registro de pagamento de comissão.' });
     }
   });
 
@@ -1831,6 +2279,26 @@ export function createApiApp(): Express {
           ? Number(body.asaasToleranceDays)
           : 5,
         asaasEnabled: Boolean(body.asaasEnabled),
+        commissionRate:
+          body.commissionRate !== undefined && Number.isFinite(Number(body.commissionRate))
+            ? roundMoney(Math.min(100, Math.max(0, Number(body.commissionRate))))
+            : undefined,
+        asaasFee1:
+          body.asaasFee1 !== undefined && Number.isFinite(Number(body.asaasFee1))
+            ? roundMoney(Math.max(0, Number(body.asaasFee1)))
+            : undefined,
+        asaasFee2:
+          body.asaasFee2 !== undefined && Number.isFinite(Number(body.asaasFee2))
+            ? roundMoney(Math.max(0, Number(body.asaasFee2)))
+            : undefined,
+        commissionBeneficiary:
+          body.commissionBeneficiary !== undefined
+            ? cleanString(body.commissionBeneficiary, 120)
+            : undefined,
+        commissionPixKey:
+          body.commissionPixKey !== undefined
+            ? cleanString(body.commissionPixKey, 160)
+            : undefined,
       };
 
       const payloadToSave = stripUndefined(cleaned);
@@ -1895,10 +2363,57 @@ export function createApiApp(): Express {
       const now = Date.now();
 
       if (event === 'PAYMENT_CONFIRMED' || event === 'PAYMENT_RECEIVED') {
+        const rawMember = matched.data() as MemberRecord & { payments?: FinancialPayment[] };
+        const existingPayments = Array.isArray(rawMember.payments) ? rawMember.payments : [];
+        const asaasPaymentId = cleanString(payment.id, 120);
+        const alreadyLogged =
+          Boolean(asaasPaymentId) &&
+          existingPayments.some((p) => p.asaasPaymentId === asaasPaymentId);
+        const paymentValue = Number(payment.value);
+        let nextPayments = existingPayments;
+
+        if (!alreadyLogged && Number.isFinite(paymentValue) && paymentValue > 0) {
+          const settingsSnap = await getDoc(doc(db, 'configuracoes', 'geral')).catch(() => null);
+          const fee1 =
+            settingsSnap?.exists() && Number.isFinite(Number(settingsSnap.data()?.asaasFee1))
+              ? roundMoney(Math.max(0, Number(settingsSnap.data()?.asaasFee1)))
+              : 1.99;
+          const fee2 =
+            settingsSnap?.exists() && Number.isFinite(Number(settingsSnap.data()?.asaasFee2))
+              ? roundMoney(Math.max(0, Number(settingsSnap.data()?.asaasFee2)))
+              : 0.99;
+          const dateBr = formatIsoOrNowToDateBr(payment.paymentDate || payment.confirmedDate);
+          const receivedAt = parseDateBrToUtcMs(dateBr) || now;
+          const grossAmount = roundMoney(paymentValue);
+          const netAmount = roundMoney(Math.max(0, grossAmount - fee1 - fee2));
+          nextPayments = [
+            ...existingPayments,
+            stripUndefined({
+              id: generateId('pay'),
+              memberId: matched.id,
+              memberName: member.name || '',
+              brandName: member.brandName || member.name || '',
+              dateBr,
+              receivedAt,
+              grossAmount,
+              asaasFee1: fee1,
+              asaasFee2: fee2,
+              netAmount,
+              paymentMethod: sanitizePaymentMethod(payment.billingType),
+              source: 'asaas' as const,
+              asaasPaymentId: asaasPaymentId || undefined,
+              notes: 'Confirmado automaticamente via Asaas',
+              createdAt: now,
+              updatedAt: now,
+            }),
+          ].slice(-240);
+        }
+
         await updateDoc(doc(db, 'membros', matched.id), {
           status: 'ativo',
           subscriptionStatus: 'em_dia',
           asaasInvoiceUrl: invoiceUrl || member.asaasInvoiceUrl || '',
+          payments: nextPayments,
           updatedAt: now,
         });
         if (member.brandId) {

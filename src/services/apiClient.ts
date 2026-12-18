@@ -171,9 +171,51 @@ export const api = {
       { method: 'DELETE' },
       'admin'
     ),
+  adminUpdateDailyPost: (postId: string, text: string, images: string[]) =>
+    requestJson<{ post: any }>(
+      `/api/admin/daily-posts/${encodeURIComponent(postId)}`,
+      { method: 'PATCH', body: JSON.stringify({ text, images }) },
+      'admin'
+    ),
   adminDeleteDailyPost: (postId: string) =>
     requestJson<{ ok: boolean }>(
       `/api/admin/daily-posts/${encodeURIComponent(postId)}`,
+      { method: 'DELETE' },
+      'admin'
+    ),
+  adminCreatePayment: (data: Record<string, unknown>) =>
+    requestJson<{ payment: any }>(
+      '/api/admin/payments',
+      { method: 'POST', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminUpdatePayment: (memberId: string, paymentId: string, data: Record<string, unknown>) =>
+    requestJson<{ payment: any }>(
+      `/api/admin/payments/${encodeURIComponent(memberId)}/${encodeURIComponent(paymentId)}`,
+      { method: 'PATCH', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminDeletePayment: (memberId: string, paymentId: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/payments/${encodeURIComponent(memberId)}/${encodeURIComponent(paymentId)}`,
+      { method: 'DELETE' },
+      'admin'
+    ),
+  adminSaveFinancialConfig: (data: Record<string, unknown>) =>
+    requestJson<{ ok: boolean; config: any }>(
+      '/api/admin/financial-config',
+      { method: 'PUT', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminRecordCommissionPayout: (data: Record<string, unknown>) =>
+    requestJson<{ payout: any; commissionPayouts: any[] }>(
+      '/api/admin/commission-payouts',
+      { method: 'POST', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminDeleteCommissionPayout: (payoutId: string) =>
+    requestJson<{ ok: boolean; commissionPayouts: any[] }>(
+      `/api/admin/commission-payouts/${encodeURIComponent(payoutId)}`,
       { method: 'DELETE' },
       'admin'
     ),

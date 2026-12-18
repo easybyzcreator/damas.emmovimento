@@ -28,6 +28,7 @@ import {
   Save,
   Clock,
   X,
+  Wallet,
 } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'sonner';
@@ -39,6 +40,7 @@ import {
   CommunitySettings,
   DailyShowcasePost,
   EventInterest,
+  FinancialPayment,
   MemberRecord,
   MemberStatus,
   PageBackgroundMode,
@@ -61,6 +63,7 @@ import {
 } from '../utils/brDate';
 import { BrazilianDatePicker } from './BrazilianDatePicker';
 import { LiveThemePreview } from './LiveThemePreview';
+import { FinancialCommissionTab } from './FinancialCommissionTab';
 
 interface AdminPanelProps {
   settings: CommunitySettings;
@@ -75,6 +78,7 @@ type AdminTab =
   | 'moderation'
   | 'events'
   | 'asaas'
+  | 'financial'
   | 'categories'
   | 'appearance'
   | 'links';
@@ -176,7 +180,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [events, setEvents] = useState<CommunityEvent[]>([]);
   const [eventInterests, setEventInterests] = useState<EventInterest[]>([]);
   const [categories, setCategories] = useState<BusinessCategory[]>([]);
+  const [payments, setPayments] = useState<FinancialPayment[]>([]);
   const [asaasConfigured, setAsaasConfigured] = useState(false);
+
+  // Edit Daily Post (Vitrine 24h) modal state
+  const [editingDailyPost, setEditingDailyPost] = useState<DailyShowcasePost | null>(null);
+  const [editDailyText, setEditDailyText] = useState('');
+  const [editDailyImages, setEditDailyImages] = useState<string[]>([]);
+  const [uploadingDailyEditImg, setUploadingDailyEditImg] = useState(false);
+  const [savingDailyEdit, setSavingDailyEdit] = useState(false);
+  const [confirmDeleteDailyPostId, setConfirmDeleteDailyPostId] = useState<string | null>(null);
 
   // Member search & modal
   const [memberSearch, setMemberSearch] = useState('');
@@ -277,6 +290,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setEvents(data.events || []);
       setEventInterests(data.eventInterests || []);
       setCategories(data.categories || []);
+      setPayments(data.payments || []);
       setAsaasConfigured(Boolean(data.asaasConfigured));
     } catch (err: any) {
       if (err instanceof ApiError && err.status === 401) {
@@ -878,6 +892,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     { id: 'moderation', label: 'Vitrine do Dia (24h)', icon: Sparkles, badge: dailyPosts.length },
     { id: 'events', label: 'Eventos & Interessadas', icon: Calendar, badge: eventInterests.length },
     { id: 'asaas', label: 'Assinaturas & Asaas', icon: CreditCard },
+    { id: 'financial', label: 'Financeiro & Comissões', icon: Wallet, badge: payments.length },
     { id: 'categories', label: 'Áreas de Atuação', icon: Tags, badge: categories.length },
     { id: 'appearance', label: 'Configurações', icon: SettingsIcon },
     { id: 'links', label: 'Links & QR Codes', icon: QrCode },
@@ -1042,7 +1057,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 {filteredMembers.map((member) => {
                   const brand = brandByMemberId.get(member.id);
                   const clubLink = `${origin}/clube`;
-                  const inviteMsg = `Olá ${member.name}! ✨ Seu acesso ao Clube Damas em movimento foi liberado!\n\nAcesse: ${clubLink}\nWhatsApp: ${member.whatsapp}\nSeu código individual: ${member.accessCode}\n\nPor lá você pode atualizar o perfil da sua marca na Vitrine Pública e divulgar até 5 fotos por dia na Vitrine do Dia!`;
+                  const inviteMsg = `Olá ${member.name}! Seu acesso ao Clube Damas em movimento foi liberado!\n\nAcesse: ${clubLink}\nWhatsApp: ${member.whatsapp}\nSeu código individual: ${member.accessCode}\n\n*IMPORTANTE:* Este link e seu código de acesso são pessoais e intransferíveis. *Não compartilhe este acesso com ninguém.*\n\nPor lá você pode atualizar o perfil da sua marca na Vitrine Pública e divulgar até 5 fotos por dia na Vitrine do Dia!`;
                   const waInviteUrl = buildWhatsAppUrl(member.whatsapp, inviteMsg);
 
                   return (
@@ -1357,18 +1372,55 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <p className="text-xs line-clamp-4 whitespace-pre-line">{post.text}</p>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await api.adminDeleteDailyPost(post.id);
-                          toast.success('Publicação removida da Vitrine do Dia.');
-                          await loadDashboard();
-                        }}
-                        className="w-full py-2.5 rounded-xl border border-red-400/50 text-red-400 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-red-500/10"
-                      >
-                        <Trash2 size={14} />
-                        <span>Remover Publicação</span>
-                      </button>
+                      {confirmDeleteDailyPostId === post.id ? (
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await api.adminDeleteDailyPost(post.id);
+                              setConfirmDeleteDailyPostId(null);
+                              toast.success('Publicação removida da Vitrine do Dia.');
+                              await loadDashboard();
+                            }}
+                            className="w-full py-2.5 rounded-xl bg-red-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                          >
+                            <Trash2 size={14} />
+                            <span>Confirmar</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteDailyPostId(null)}
+                            className="w-full py-2.5 rounded-xl border text-xs font-bold flex items-center justify-center cursor-pointer"
+                            style={{ borderColor: theme.primaryBorder }}
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingDailyPost(post);
+                              setEditDailyText(post.text || '');
+                              setEditDailyImages(Array.isArray(post.images) ? [...post.images] : []);
+                            }}
+                            className="w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                            style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                          >
+                            <Edit3 size={14} />
+                            <span>Editar</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteDailyPostId(post.id)}
+                            className="w-full py-2.5 rounded-xl border border-red-400/50 text-red-400 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-red-500/10"
+                          >
+                            <Trash2 size={14} />
+                            <span>Remover</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -1698,8 +1750,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   Integração Asaas — {asaasConfigured ? 'Conectada' : 'Pronta para Ativar (Fase 2)'}
                 </h3>
                 <span
-                  className="px-3 py-1 rounded-full text-[11px] font-bold text-white"
-                  style={{ backgroundColor: asaasConfigured ? '#10b981' : theme.primary }}
+                  className="px-3 py-1 rounded-full text-[11px] font-bold"
+                  style={{
+                    backgroundColor: asaasConfigured ? '#10b981' : theme.buttonBg,
+                    color: asaasConfigured ? '#ffffff' : theme.buttonContrast,
+                  }}
                 >
                   {asaasConfigured ? 'Webhook Ativo' : 'Controle Manual Ativo'}
                 </span>
@@ -1746,16 +1801,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           handleQuickSubscriptionUpdate(m, nextSub, nextStatus);
                         }}
                         className="px-3 py-2 rounded-xl border text-xs font-bold outline-none"
+                        style={{
+                          backgroundColor: theme.inputBg,
+                          borderColor: theme.inputBorder,
+                          color: theme.inputText,
+                        }}
                       >
-                        <option value="em_dia">Mensalidade: Em dia</option>
-                        <option value="pendente">Mensalidade: Pendente</option>
-                        <option value="inadimplente">Mensalidade: Inadimplente (Bloqueia)</option>
-                        <option value="isenta">Mensalidade: Isenta</option>
+                        <option value="em_dia" style={{ color: '#111827', backgroundColor: '#ffffff' }}>
+                          Mensalidade: Em dia
+                        </option>
+                        <option value="pendente" style={{ color: '#111827', backgroundColor: '#ffffff' }}>
+                          Mensalidade: Pendente
+                        </option>
+                        <option value="inadimplente" style={{ color: '#111827', backgroundColor: '#ffffff' }}>
+                          Mensalidade: Inadimplente (Bloqueia)
+                        </option>
+                        <option value="isenta" style={{ color: '#111827', backgroundColor: '#ffffff' }}>
+                          Mensalidade: Isenta
+                        </option>
                       </select>
                       <button
                         type="button"
                         onClick={() => openEditMemberModal(m)}
                         className="px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer"
+                        style={{ borderColor: theme.primaryBorderStrong, color: theme.text }}
                       >
                         Link Fatura / Editar
                       </button>
@@ -1765,6 +1834,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
             </div>
           </div>
+        )}
+
+        {/* ==================== TAB 5B: FINANCEIRO & COMISSÕES ==================== */}
+        {activeTab === 'financial' && (
+          <FinancialCommissionTab
+            theme={theme}
+            settings={settingsForm}
+            members={members}
+            payments={payments}
+            onRefresh={loadDashboard}
+            onUpdateSettingsLocal={(patch) => {
+              const merged = { ...settingsForm, ...patch };
+              setSettingsForm(merged);
+              onSettingsUpdated(merged);
+            }}
+            onNotify={(type, text) => {
+              if (type === 'success') toast.success(text);
+              else toast.error(text);
+            }}
+          />
         )}
 
         {/* ==================== TAB 6: ÁREAS DE ATUAÇÃO ==================== */}
@@ -1828,7 +1917,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           type="button"
                           disabled={savingEditCategory}
                           onClick={() => handleUpdateCategory(cat)}
-                          className="p-2 rounded-xl text-white cursor-pointer"
+                          className="p-2 rounded-xl cursor-pointer"
                           style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
                           title="Salvar nome"
                         >
@@ -1890,7 +1979,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         {/* ==================== TAB 7: CONFIGURAÇÕES COMPLETAS ==================== */}
         {activeTab === 'appearance' && (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-            <div className="xl:col-span-7 space-y-6 min-w-0">
+            <div className="xl:col-span-6 space-y-6 min-w-0">
               <form onSubmit={handleSaveSettings} className="space-y-6">
               {/* Bloco 1: Identidade Visual, Logo, Fundo e Cores (Geral + Por Página) */}
               <div className="glass rounded-3xl p-5 sm:p-6 space-y-5">
@@ -2968,8 +3057,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </form>
             </div>
 
-            {/* Coluna Direita Fixa: Pré-visualização ao Vivo */}
-            <div className="xl:col-span-5 xl:sticky xl:top-6">
+            {/* Coluna Direita Fixa: Pré-visualização Real ao Vivo */}
+            <div className="xl:col-span-6 xl:sticky xl:top-6">
               <LiveThemePreview
                 settings={settingsForm}
                 previewRoute={previewRoute}
@@ -2979,6 +3068,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     setVisualScope(nextRoute);
                   }
                 }}
+                brands={brands}
+                categories={categories}
+                dailyPosts={dailyPosts}
+                events={events}
               />
             </div>
           </div>
@@ -3355,6 +3448,172 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               >
                 {savingMember && <Loader2 size={14} className="animate-spin" />}
                 <span>Salvar</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== MODAL: EDITAR PUBLICAÇÃO VITRINE DO DIA (24H) ==================== */}
+      {editingDailyPost && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+          onClick={() => setEditingDailyPost(null)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!editDailyText.trim() && editDailyImages.length === 0) {
+                toast.error('Mantenha pelo menos 1 foto ou um texto na publicação.');
+                return;
+              }
+              setSavingDailyEdit(true);
+              try {
+                await api.adminUpdateDailyPost(
+                  editingDailyPost.id,
+                  editDailyText.trim(),
+                  editDailyImages
+                );
+                toast.success('Publicação da Vitrine do Dia atualizada!');
+                setEditingDailyPost(null);
+                await loadDashboard();
+              } catch (err: any) {
+                toast.error(err?.message || 'Erro ao editar publicação.');
+              } finally {
+                setSavingDailyEdit(false);
+              }
+            }}
+            className="w-full max-w-xl rounded-3xl border p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto"
+            style={{
+              backgroundColor: theme.cardBgSolid,
+              borderColor: theme.primaryBorderStrong,
+              color: theme.text,
+            }}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="font-serif font-bold text-xl">Editar Publicação (24h)</h3>
+                <p className="text-xs opacity-75">
+                  {editingDailyPost.brandName} · {editingDailyPost.ownerName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingDailyPost(null)}
+                className="p-2 rounded-full border cursor-pointer"
+                style={{ borderColor: theme.primaryBorder }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold">
+                  Fotos da Publicação ({editDailyImages.length}/5)
+                </label>
+                <span className="text-[11px] opacity-70">Otimização automática 1080×1080 WebP</span>
+              </div>
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                {editDailyImages.map((img, idx) => (
+                  <div
+                    key={idx}
+                    className="relative aspect-square rounded-2xl overflow-hidden border"
+                    style={{ borderColor: theme.primaryBorder }}
+                  >
+                    <img src={img} alt={`Foto ${idx + 1}`} className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditDailyImages((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="absolute top-1 right-1 w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center shadow cursor-pointer"
+                      title="Remover foto"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+                {editDailyImages.length < 5 && (
+                  <label
+                    className="aspect-square rounded-2xl border-2 border-dashed flex flex-col items-center justify-center gap-1 text-[10px] font-bold uppercase cursor-pointer"
+                    style={{ borderColor: theme.primaryBorderStrong, color: theme.primary }}
+                  >
+                    {uploadingDailyEditImg ? (
+                      <Loader2 size={16} className="animate-spin" />
+                    ) : (
+                      <>
+                        <Upload size={16} />
+                        <span>Adicionar</span>
+                      </>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={uploadingDailyEditImg}
+                      className="hidden"
+                      onChange={async (e) => {
+                        const files = Array.from(e.target.files || []);
+                        if (files.length === 0) return;
+                        const slots = Math.max(0, 5 - editDailyImages.length);
+                        const selected = files.slice(0, slots);
+                        setUploadingDailyEditImg(true);
+                        try {
+                          const compressed: string[] = [];
+                          for (const file of selected) {
+                            const res = await compressToSquareWebP1080(file, 165_000);
+                            compressed.push(res.dataUrl);
+                          }
+                          setEditDailyImages((prev) => [...prev, ...compressed].slice(0, 5));
+                        } catch {
+                          toast.error('Erro ao processar uma das imagens.');
+                        } finally {
+                          setUploadingDailyEditImg(false);
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1">Texto da Divulgação</label>
+              <textarea
+                rows={5}
+                maxLength={1500}
+                value={editDailyText}
+                onChange={(e) => setEditDailyText(e.target.value)}
+                placeholder="Texto da publicação..."
+                className="w-full px-4 py-3 rounded-2xl border text-sm outline-none resize-y"
+                style={{
+                  backgroundColor: theme.inputBg,
+                  borderColor: theme.inputBorder,
+                  color: theme.inputText,
+                }}
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingDailyPost(null)}
+                className="px-4 py-2.5 rounded-xl border text-xs font-bold cursor-pointer"
+                style={{ borderColor: theme.primaryBorder }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingDailyEdit || uploadingDailyEditImg}
+                className="px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer"
+                style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+              >
+                {savingDailyEdit ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                <span>Salvar Alterações</span>
               </button>
             </div>
           </form>

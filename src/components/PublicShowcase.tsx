@@ -46,7 +46,7 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
   onNavigate,
 }) => {
   const theme = getBrandTheme(settings);
-  const [showIntro, setShowIntro] = useState<boolean>(() => Boolean(settings.introEnabled));
+  const [introDismissed, setIntroDismissed] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
@@ -115,7 +115,7 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
   }, [filteredBrands, categories]);
 
   // --- OPTIONAL WELCOME INTRO SCREEN (EXACT #order STYLE) ---
-  if (showIntro && settings.introEnabled) {
+  if (settings.introEnabled && !introDismissed) {
     return (
       <div className="flex-grow flex flex-col items-center justify-center min-h-screen p-4 select-none">
         <motion.div
@@ -164,7 +164,7 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
           <div className="w-full pt-2 space-y-3">
             <button
               type="button"
-              onClick={() => setShowIntro(false)}
+              onClick={() => setIntroDismissed(true)}
               className="w-full min-h-[54px] py-4 px-6 rounded-full font-bold text-sm tracking-widest uppercase shadow-xl hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer"
               style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
             >

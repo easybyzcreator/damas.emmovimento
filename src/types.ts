@@ -76,6 +76,50 @@ export interface CommunitySettings {
   asaasMonthlyPrice?: number;
   asaasToleranceDays?: number;
   asaasEnabled?: boolean;
+  // Controle Financeiro & Comissões (ciclo dia 24 -> 24, pagamento dia 25)
+  commissionRate?: number;
+  asaasFee1?: number;
+  asaasFee2?: number;
+  commissionBeneficiary?: string;
+  commissionPixKey?: string;
+  commissionPayouts?: CommissionPayoutRecord[];
+}
+
+export type PaymentMethodType = 'pix' | 'boleto' | 'cartao' | 'dinheiro' | 'outro';
+
+export interface FinancialPayment {
+  id: string;
+  memberId: string;
+  memberName: string;
+  brandName: string;
+  dateBr: string; // DD/MM/AAAA
+  receivedAt: number; // UTC ms at noon BRT for reliable date range filtering
+  grossAmount: number;
+  asaasFee1: number; // default R$ 1,99
+  asaasFee2: number; // default R$ 0,99
+  netAmount: number;
+  paymentMethod: PaymentMethodType;
+  source: 'manual' | 'asaas';
+  asaasPaymentId?: string;
+  notes?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CommissionPayoutRecord {
+  id: string;
+  cycleKey: string; // YYYY-MM (refers to payout month, e.g. 2026-04 -> 24/03 a 24/04, pago dia 25/04)
+  startDateBr: string;
+  endDateBr: string;
+  payoutDateBr: string;
+  installmentsCount: number;
+  grossTotal: number;
+  feesTotal: number;
+  netTotal: number;
+  commissionRate: number;
+  commissionAmount: number;
+  paidAt: number;
+  notes?: string;
 }
 
 export type Settings = CommunitySettings;

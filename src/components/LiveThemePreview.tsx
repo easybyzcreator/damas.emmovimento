@@ -341,12 +341,15 @@ export const LiveThemePreview: React.FC<LiveThemePreviewProps> = ({
                       ].map((tab) => {
                         const Icon = tab.icon;
                         const active = clubSubTab === tab.id;
+                        const isSearchTab = tab.id === 'directory';
                         return (
                           <button
                             key={tab.id}
                             type="button"
                             onClick={() => setClubSubTab(tab.id)}
-                            className="px-2.5 py-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 border cursor-pointer transition-all"
+                            className={`px-2.5 py-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-all ${
+                              isSearchTab ? 'border-2' : 'border'
+                            }`}
                             style={
                               active
                                 ? {
@@ -356,12 +359,12 @@ export const LiveThemePreview: React.FC<LiveThemePreviewProps> = ({
                                   }
                                 : {
                                     backgroundColor: theme.cardBg,
-                                    borderColor: theme.cardBorder,
+                                    borderColor: isSearchTab ? '#25D366' : theme.cardBorder,
                                     color: theme.text,
                                   }
                             }
                           >
-                            <Icon size={12} />
+                            <Icon size={12} style={!active && isSearchTab ? { color: '#25D366' } : undefined} />
                             <span className="truncate">{tab.label}</span>
                           </button>
                         );

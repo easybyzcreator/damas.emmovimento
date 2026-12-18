@@ -1671,21 +1671,30 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 type="button"
                 onClick={() => setSelectedDirectoryBrand(null)}
                 aria-label="Fechar"
-                className="absolute top-4 right-4 z-10 w-9 h-9 rounded-full flex items-center justify-center cursor-pointer shadow-md"
-                style={{ backgroundColor: theme.cardBgSolid, color: theme.text }}
+                className="absolute top-6 right-6 z-10 w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer shadow-lg transition-transform active:scale-95"
+                style={{
+                  backgroundColor: theme.cardBgSolid,
+                  borderColor: theme.primaryBorderStrong,
+                  color: theme.text,
+                }}
               >
                 <X size={18} />
               </button>
 
-              <div className="aspect-square w-full max-h-[300px] overflow-hidden bg-black/20">
-                <img
-                  src={selectedDirectoryBrand.logo || '/icon-512.png'}
-                  alt={selectedDirectoryBrand.brandName}
-                  className="w-full h-full object-cover"
-                />
+              <div className="p-4 sm:p-5 pb-0">
+                <div
+                  className="w-full aspect-square rounded-2xl overflow-hidden border shadow-inner"
+                  style={{ borderColor: theme.primaryBorder, backgroundColor: theme.cardBgSolid }}
+                >
+                  <img
+                    src={selectedDirectoryBrand.logo || '/icon-512.png'}
+                    alt={selectedDirectoryBrand.brandName}
+                    className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
+                  />
+                </div>
               </div>
 
-              <div className="p-6 space-y-4">
+              <div className="p-5 sm:p-6 pt-4 space-y-4">
                 <div>
                   <span
                     className="text-[11px] font-bold uppercase tracking-widest"

@@ -83,6 +83,7 @@ interface DailyShowcasePost {
   whatsapp: string;
   avatar: string;
   text: string;
+  linkUrl?: string;
   images: string[];
   createdAt: number;
   updatedAt: number;
@@ -989,6 +990,7 @@ export function createApiApp(): Express {
     try {
       const member = req.memberDoc!;
       const text = cleanString(req.body?.text, 1500);
+      const linkUrl = sanitizeExternalUrl(cleanString(req.body?.linkUrl, 300));
       const rawImages = Array.isArray(req.body?.images) ? req.body.images : [];
 
       if (rawImages.length > 5) {
@@ -1044,6 +1046,7 @@ export function createApiApp(): Express {
         whatsapp: brand?.whatsapp || member.whatsapp,
         avatar: brand?.logo || '/icon-192.png',
         text,
+        linkUrl,
         images: cleanedImages,
         createdAt,
         updatedAt: now,
@@ -1721,6 +1724,10 @@ export function createApiApp(): Express {
       const existing = { id: postSnap.id, ...(postSnap.data() as Omit<DailyShowcasePost, 'id'>) };
       const text =
         req.body?.text !== undefined ? cleanString(req.body.text, 1500) : existing.text || '';
+      const linkUrl =
+        req.body?.linkUrl !== undefined
+          ? sanitizeExternalUrl(cleanString(req.body.linkUrl, 300))
+          : existing.linkUrl || '';
       const rawImages = Array.isArray(req.body?.images) ? req.body.images : existing.images || [];
       if (rawImages.length > 5) {
         return res.status(400).json({ error: 'Máximo de 5 imagens por publicação.' });
@@ -1743,6 +1750,7 @@ export function createApiApp(): Express {
       const updated: DailyShowcasePost = {
         ...existing,
         text,
+        linkUrl,
         images: cleanedImages,
         updatedAt: Date.now(),
       };

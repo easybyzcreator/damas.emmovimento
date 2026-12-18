@@ -17,6 +17,7 @@ import {
   Lock,
   Clock,
   Store,
+  ExternalLink,
 } from 'lucide-react';
 import {
   AppRoute,
@@ -385,7 +386,11 @@ export const LiveThemePreview: React.FC<LiveThemePreviewProps> = ({
                           </div>
                         ) : (
                           <div className="grid grid-cols-1 gap-4">
-                            {dailyPosts.map((post) => (
+                            {dailyPosts.map((post) => {
+                              const matchingBrand = brands.find((b) => b.id === post.brandId);
+                              const rawLink = post.linkUrl || matchingBrand?.website || '';
+                              const resolvedLink = sanitizeExternalUrl(rawLink);
+                              return (
                               <article
                                 key={post.id}
                                 className="rounded-3xl border backdrop-blur-xl p-4 space-y-3 shadow-lg"
@@ -431,15 +436,31 @@ export const LiveThemePreview: React.FC<LiveThemePreviewProps> = ({
                                   </p>
                                 )}
 
-                                <div
-                                  className="w-full py-2.5 rounded-full text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2"
-                                  style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
-                                >
-                                  <MessageCircle size={14} />
-                                  <span>Falar no WhatsApp</span>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {resolvedLink && (
+                                    <div
+                                      className="flex-1 min-w-[120px] py-2.5 px-3 rounded-xl border text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5"
+                                      style={{
+                                        backgroundColor: theme.surfaceBg,
+                                        borderColor: theme.cardBorder,
+                                        color: theme.text,
+                                      }}
+                                    >
+                                      <ExternalLink size={13} />
+                                      <span>Acessar Link</span>
+                                    </div>
+                                  )}
+                                  <div
+                                    className="flex-1 min-w-[140px] py-2.5 px-3 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5"
+                                    style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                                  >
+                                    <MessageCircle size={14} />
+                                    <span>Chamar no WhatsApp</span>
+                                  </div>
                                 </div>
                               </article>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </>

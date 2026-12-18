@@ -106,10 +106,10 @@ export const api = {
       body: JSON.stringify({ whatsapp, accessCode }),
     }),
   clubFeed: () => requestJson<any>('/api/club/feed', { method: 'GET' }, 'member'),
-  clubSaveDailyPost: (text: string, images: string[]) =>
+  clubSaveDailyPost: (text: string, images: string[], linkUrl?: string) =>
     requestJson<{ post: any }>(
       '/api/club/daily-post',
-      { method: 'POST', body: JSON.stringify({ text, images }) },
+      { method: 'POST', body: JSON.stringify({ text, images, linkUrl: linkUrl || '' }) },
       'member'
     ),
   clubDeleteDailyPost: () =>
@@ -171,10 +171,10 @@ export const api = {
       { method: 'DELETE' },
       'admin'
     ),
-  adminUpdateDailyPost: (postId: string, text: string, images: string[]) =>
+  adminUpdateDailyPost: (postId: string, text: string, images: string[], linkUrl?: string) =>
     requestJson<{ post: any }>(
       `/api/admin/daily-posts/${encodeURIComponent(postId)}`,
-      { method: 'PATCH', body: JSON.stringify({ text, images }) },
+      { method: 'PATCH', body: JSON.stringify({ text, images, linkUrl: linkUrl || '' }) },
       'admin'
     ),
   adminDeleteDailyPost: (postId: string) =>

@@ -192,9 +192,9 @@ export function getBrandTheme(settings?: Partial<Settings>): BrandTheme {
     inputText: isDark ? '#ffffff' : '#1c1917',
 
     text,
-    textMuted: toRgba(textRgb, isDark ? 0.76 : 0.68),
-    textSoft: toRgba(textRgb, isDark ? 0.54 : 0.45),
-    textDivider: toRgba(textRgb, isDark ? 0.16 : 0.12),
+    textMuted: toRgba(textRgb, isDark ? 0.94 : 0.88),
+    textSoft: toRgba(textRgb, isDark ? 0.82 : 0.74),
+    textDivider: toRgba(textRgb, isDark ? 0.22 : 0.16),
 
     categoryText,
     brandText,

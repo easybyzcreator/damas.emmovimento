@@ -1,12 +1,9 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
 import {
   Sparkles,
-  Users,
   Calendar,
   Store,
   ArrowRight,
-  CheckCircle2,
   MapPin,
   HeartHandshake,
 } from 'lucide-react';
@@ -19,6 +16,7 @@ import {
 } from '../types';
 import { getBrandTheme } from '../utils/brandTheme';
 import { PreRegisterModal } from './PreRegisterModal';
+import { OfficialSiteHero } from './OfficialSiteHero';
 
 interface OfficialSiteProps {
   settings: CommunitySettings;
@@ -66,198 +64,66 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
   ];
 
   return (
-    <div className="flex-grow flex flex-col w-full pb-20">
-      {/* Top Bar — NO Clube link */}
-      <header
-        className="sticky top-0 z-40 w-full backdrop-blur-xl border-b"
-        style={{ backgroundColor: theme.headerBg, borderColor: theme.primaryBorder }}
-      >
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
-            <img
-              src={settings.logo || '/icon-512.png'}
-              alt={settings.brandName}
-              className="w-10 h-10 rounded-full object-cover border shrink-0"
-              style={{ borderColor: theme.primary }}
-            />
-            <span
-              className="font-serif font-bold text-lg truncate"
-              style={{ color: theme.brandText }}
-            >
-              {settings.brandName || 'Damas em movimento'}
-            </span>
-          </div>
-
-          <nav className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onNavigate('vitrine')}
-              className="px-3.5 py-2 rounded-full text-xs font-bold border transition-colors cursor-pointer"
-              style={{
-                borderColor: theme.primaryBorderStrong,
-                color: theme.text,
-                backgroundColor: theme.primaryTint05,
-              }}
-            >
-              Vitrine de Marcas
-            </button>
-            <button
-              type="button"
-              onClick={() => setPreRegOpen(true)}
-              className="px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider shadow-sm cursor-pointer"
-              style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
-            >
-              Quero Participar
-            </button>
-          </nav>
-        </div>
-      </header>
-
-      {/* Editorial Hero */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-12 sm:pt-20 pb-14 w-full">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="lg:col-span-7 space-y-6 text-center lg:text-left"
-          >
-            <p
-              className="text-xs font-bold uppercase tracking-[0.22em]"
-              style={{ color: theme.primary }}
-            >
-              {settings.siteHeroBadge || 'COMUNIDADE SELETA DE EMPREENDEDORAS'}
-            </p>
-
-            <h1
-              className="text-4xl sm:text-5xl lg:text-6xl font-serif font-bold leading-[1.08] tracking-tight"
-              style={{ color: theme.brandText }}
-            >
-              {settings.siteHeroTitle ||
-                'Mulheres que constroem negócios, geram conexões e crescem juntas.'}
-            </h1>
-
-            <p
-              className="text-base sm:text-lg leading-relaxed max-w-2xl mx-auto lg:mx-0"
-              style={{ color: theme.textMuted }}
-            >
-              {settings.siteHeroSubtitle ||
-                'A Damas em movimento reúne quase 300 empreendedoras em um ecossistema curado para gerar visibilidade real, indicações qualificadas e parcerias duradouras.'}
-            </p>
-
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => onNavigate('vitrine')}
-                className="px-7 py-4 rounded-full text-xs font-bold uppercase tracking-widest shadow-lg flex items-center gap-2 cursor-pointer transition-transform active:scale-95"
-                style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
-              >
-                <span>Explorar Vitrine de Marcas</span>
-                <ArrowRight size={15} />
-              </button>
-              <button
-                type="button"
-                onClick={() => setPreRegOpen(true)}
-                className="px-7 py-4 rounded-full text-xs font-bold uppercase tracking-widest border cursor-pointer transition-transform active:scale-95"
-                style={{
-                  borderColor: theme.primaryBorderStrong,
-                  color: theme.text,
-                  backgroundColor: theme.cardBg,
-                }}
-              >
-                Quero Fazer Parte
-              </button>
-            </div>
-
-            <div
-              className="pt-4 flex flex-wrap items-center justify-center lg:justify-start gap-6 text-xs font-semibold"
-              style={{ color: theme.textMuted }}
-            >
-              <span className="flex items-center gap-2">
-                <Users size={15} style={{ color: theme.primary }} />
-                {settings.siteMembersCountLabel || '+300 empreendedoras conectadas'}
-              </span>
-              <span className="flex items-center gap-2">
-                <CheckCircle2 size={15} style={{ color: theme.primary }} />
-                Curadoria e seleção prévia
-              </span>
-            </div>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.1 }}
-            className="lg:col-span-5 flex justify-center"
-          >
-            <div
-              className="w-full max-w-sm rounded-[2rem] border backdrop-blur-xl p-8 text-center space-y-5 shadow-2xl"
-              style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
-            >
-              <div
-                className="w-44 h-44 mx-auto rounded-full p-2 border-2 shadow-xl overflow-hidden"
-                style={{ borderColor: theme.primary, backgroundColor: theme.cardBgSolid }}
-              >
-                <img
-                  src={settings.logo || '/icon-512.png'}
-                  alt={settings.brandName}
-                  className="w-full h-full object-cover rounded-full"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <p className="font-script text-3xl" style={{ color: theme.primary }}>
-                  {settings.brandName || 'Damas em movimento'}
-                </p>
-                <p className="text-xs leading-relaxed" style={{ color: theme.textMuted }}>
-                  {settings.slogan}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreRegOpen(true)}
-                className="w-full py-3 rounded-full text-xs font-bold uppercase tracking-wider shadow-sm cursor-pointer"
-                style={{
-                  backgroundColor: theme.buttonBg,
-                  color: theme.buttonContrast,
-                }}
-              >
-                Quero Fazer Parte do Grupo
-              </button>
-            </div>
-          </motion.div>
-        </div>
-      </section>
+    <div className="flex-grow flex flex-col w-full pb-20 overflow-x-clip">
+      {/* Video Hero with Floating Top Bar, Highlight Tags & Complete Overlapping WhatsApp Phone Mockup */}
+      <OfficialSiteHero
+        settings={settings}
+        theme={theme}
+        brands={brands}
+        onNavigate={onNavigate}
+        onOpenPreReg={() => setPreRegOpen(true)}
+      />
 
       {/* About & Pillars */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12 w-full space-y-10">
-        <div className="max-w-3xl space-y-3">
-          <h2 className="text-2xl sm:text-3xl font-serif font-bold" style={{ color: theme.brandText }}>
+      <section
+        id="sobre"
+        className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-20 lg:pt-9 pb-12 w-full space-y-8 sm:space-y-10 scroll-mt-8"
+      >
+        <div className="max-w-2xl lg:max-w-xl space-y-3 text-center sm:text-left">
+          <h2
+            className="text-2xl sm:text-3xl font-serif font-bold leading-snug"
+            style={{
+              color: theme.brandText,
+              textShadow: '0 2px 12px rgba(0, 0, 0, 0.35)',
+            }}
+          >
             {settings.siteAboutTitle || 'Muito além de um grupo: uma vitrine viva de negócios femininos'}
           </h2>
-          <p className="text-sm sm:text-base leading-relaxed" style={{ color: theme.textMuted }}>
+          <p
+            className="text-sm sm:text-base leading-relaxed font-medium"
+            style={{
+              color: theme.text,
+              textShadow: '0 1px 8px rgba(0, 0, 0, 0.25)',
+            }}
+          >
             {settings.siteAboutText ||
               'Aqui você conhece quem está por trás de cada marca, encontra profissionais de confiança para contratar ou indicar, acompanha oportunidades exclusivas e participa de encontros pensados para fortalecer o empreendedorismo feminino.'}
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           {pillars.map((pillar) => {
             const Icon = pillar.icon;
             return (
               <div
                 key={pillar.title}
-                className="rounded-3xl border backdrop-blur-xl p-6 space-y-3 shadow-md"
+                className="rounded-3xl border backdrop-blur-xl p-5 sm:p-6 space-y-3 shadow-md"
                 style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
               >
                 <div
-                  className="w-11 h-11 rounded-2xl flex items-center justify-center"
-                  style={{ backgroundColor: theme.primaryTint12, color: theme.primary }}
+                  className="w-11 h-11 rounded-2xl flex items-center justify-center border"
+                  style={{
+                    backgroundColor: 'rgba(37, 211, 102, 0.16)',
+                    borderColor: 'rgba(37, 211, 102, 0.38)',
+                    color: '#25D366',
+                  }}
                 >
                   <Icon size={20} />
                 </div>
                 <h3 className="font-serif font-bold text-lg" style={{ color: theme.text }}>
                   {pillar.title}
                 </h3>
-                <p className="text-xs leading-relaxed" style={{ color: theme.textMuted }}>
+                <p className="text-xs sm:text-[13px] leading-relaxed" style={{ color: theme.textMuted }}>
                   {pillar.desc}
                 </p>
               </div>
@@ -321,7 +187,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
 
       {/* Upcoming Events Teaser — NO Clube link */}
       {activeEvents.length > 0 && (
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 py-10 w-full space-y-6">
+        <section id="encontros" className="max-w-6xl mx-auto px-4 sm:px-6 py-10 w-full space-y-6 scroll-mt-8">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest" style={{ color: theme.primary }}>
               Agenda da Comunidade
@@ -376,15 +242,15 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
       )}
 
       {/* Final Pre-Registration CTA */}
-      <section className="max-w-4xl mx-auto px-4 sm:px-6 pt-8 w-full">
+      <section id="participar" className="max-w-4xl mx-auto px-4 sm:px-6 pt-8 w-full scroll-mt-8">
         <div
-          className="rounded-[2rem] border backdrop-blur-xl p-8 sm:p-12 text-center space-y-5 shadow-2xl"
+          className="rounded-[2rem] border backdrop-blur-xl p-6 sm:p-12 text-center space-y-5 shadow-2xl"
           style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
         >
-          <h2 className="text-2xl sm:text-3xl font-serif font-bold" style={{ color: theme.brandText }}>
+          <h2 className="text-xl sm:text-3xl font-serif font-bold leading-snug" style={{ color: theme.brandText }}>
             {settings.siteCtaTitle || 'Quer fazer parte da comunidade Damas em movimento?'}
           </h2>
-          <p className="text-sm sm:text-base max-w-xl mx-auto" style={{ color: theme.textMuted }}>
+          <p className="text-sm sm:text-base max-w-xl mx-auto leading-relaxed" style={{ color: theme.textMuted }}>
             {settings.siteCtaText ||
               'A participação é mediante curadoria e pré-cadastro para manter a qualidade, a ética e a força das conexões dentro do grupo.'}
           </p>
@@ -392,7 +258,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
             <button
               type="button"
               onClick={() => setPreRegOpen(true)}
-              className="px-8 py-4 rounded-full text-xs font-bold uppercase tracking-widest shadow-lg cursor-pointer transition-transform active:scale-95"
+              className="w-full sm:w-auto min-h-[48px] px-8 py-4 rounded-full text-xs font-bold uppercase tracking-widest shadow-lg cursor-pointer transition-transform active:scale-95"
               style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
             >
               Fazer Pré-Cadastro Agora

@@ -186,6 +186,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Edit Daily Post (Vitrine 24h) modal state
   const [editingDailyPost, setEditingDailyPost] = useState<DailyShowcasePost | null>(null);
   const [editDailyText, setEditDailyText] = useState('');
+  const [editDailyLinkUrl, setEditDailyLinkUrl] = useState('');
   const [editDailyImages, setEditDailyImages] = useState<string[]>([]);
   const [uploadingDailyEditImg, setUploadingDailyEditImg] = useState(false);
   const [savingDailyEdit, setSavingDailyEdit] = useState(false);
@@ -1403,6 +1404,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             onClick={() => {
                               setEditingDailyPost(post);
                               setEditDailyText(post.text || '');
+                              setEditDailyLinkUrl(post.linkUrl || '');
                               setEditDailyImages(Array.isArray(post.images) ? [...post.images] : []);
                             }}
                             className="w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
@@ -3172,33 +3174,38 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 alt="Logo"
                 className="w-20 h-20 rounded-2xl object-cover border bg-white shrink-0"
               />
-              <label
-                className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center gap-2"
-                style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
-              >
-                {uploadingMemberLogo ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-                <span>Foto / Logo (1080×1080 WebP)</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = '';
-                    if (!f) return;
-                    setUploadingMemberLogo(true);
-                    try {
-                      const res = await compressToSquareWebP1080(f, 175_000);
-                      setMemberForm((prev) => ({ ...prev, logo: res.dataUrl }));
-                      toast.success(`Foto otimizada (${res.sizeKb} KB)!`);
-                    } catch (err: any) {
-                      toast.error(err?.message || 'Erro ao otimizar foto.');
-                    } finally {
-                      setUploadingMemberLogo(false);
-                    }
-                  }}
-                />
-              </label>
+              <div className="space-y-1.5">
+                <label
+                  className="inline-flex px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer items-center gap-2"
+                  style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                >
+                  {uploadingMemberLogo ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                  <span>Foto / Logo (1080×1080 WebP)</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!f) return;
+                      setUploadingMemberLogo(true);
+                      try {
+                        const res = await compressToSquareWebP1080(f, 175_000);
+                        setMemberForm((prev) => ({ ...prev, logo: res.dataUrl }));
+                        toast.success(`Foto otimizada (${res.sizeKb} KB)!`);
+                      } catch (err: any) {
+                        toast.error(err?.message || 'Erro ao otimizar foto.');
+                      } finally {
+                        setUploadingMemberLogo(false);
+                      }
+                    }}
+                  />
+                </label>
+                <p className="text-[11px] opacity-85">
+                  Atenção: utilize logo com <strong>fundo branco ou claro</strong> (não utilize fundo escuro).
+                </p>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -3473,7 +3480,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 await api.adminUpdateDailyPost(
                   editingDailyPost.id,
                   editDailyText.trim(),
-                  editDailyImages
+                  editDailyImages,
+                  editDailyLinkUrl.trim()
                 );
                 toast.success('Publicação da Vitrine do Dia atualizada!');
                 setEditingDailyPost(null);
@@ -3589,6 +3597,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 onChange={(e) => setEditDailyText(e.target.value)}
                 placeholder="Texto da publicação..."
                 className="w-full px-4 py-3 rounded-2xl border text-sm outline-none resize-y"
+                style={{
+                  backgroundColor: theme.inputBg,
+                  borderColor: theme.inputBorder,
+                  color: theme.inputText,
+                }}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1">
+                Link do botão no rodapé (opcional)
+              </label>
+              <input
+                type="text"
+                maxLength={300}
+                value={editDailyLinkUrl}
+                onChange={(e) => setEditDailyLinkUrl(e.target.value)}
+                placeholder="https://..."
+                className="w-full px-4 py-2.5 rounded-2xl border text-sm outline-none"
                 style={{
                   backgroundColor: theme.inputBg,
                   borderColor: theme.inputBorder,

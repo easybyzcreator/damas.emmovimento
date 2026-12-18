@@ -28,7 +28,7 @@ export const DEFAULT_COMMUNITY_SETTINGS: CommunitySettings = {
   siteHeroBadge: 'COMUNIDADE SELETA DE EMPREENDEDORAS',
   siteHeroTitle: 'Mulheres que constroem negócios, geram conexões e crescem juntas.',
   siteHeroSubtitle:
-    'A Damas em movimento reúne quase 300 empreendedoras em um ecossistema curado para gerar visibilidade real, indicações qualificadas, encontros presenciais e parcerias duradouras.',
+    'A Damas em movimento reúne quase 300 empreendedoras em um ecossistema que saiu de um grupo do Whatsapp para gerar visibilidade real, indicações qualificadas, encontros presenciais e parcerias duradouras.',
   siteAboutTitle: 'Muito além de um grupo: uma vitrine viva de negócios femininos',
   siteAboutText:
     'Aqui você conhece quem está por trás de cada marca, encontra profissionais de confiança para contratar ou indicar, acompanha oportunidades exclusivas e participa de encontros pensados para fortalecer o empreendedorismo feminino.',

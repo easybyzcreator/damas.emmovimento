@@ -66,11 +66,22 @@ interface MembersClubProps {
 
 type ClubTab = 'vitrine_dia' | 'colegas' | 'eventos' | 'minha_marca';
 
+function extractSafeUrlFromText(text?: string): string {
+  if (!text) return '';
+  const match = text.match(
+    /(?:https?:\/\/[^\s<>()]+|\b(?:www\.)?[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+\b(?:\/[^\s<>()]*)?)/i
+  );
+  if (!match) return '';
+  const cleaned = match[0].replace(/[.,;:!?)]+$/, '');
+  return sanitizeExternalUrl(cleaned);
+}
+
 const DailyPostCard: React.FC<{
   post: DailyShowcasePost;
   theme: ReturnType<typeof getBrandTheme>;
   isOwn: boolean;
-}> = ({ post, theme, isOwn }) => {
+  brandWebsite?: string;
+}> = ({ post, theme, isOwn, brandWebsite }) => {
   const [slideIdx, setSlideIdx] = useState(0);
   const images = post.images || [];
   const safeIdx = Math.min(slideIdx, Math.max(0, images.length - 1));
@@ -79,6 +90,11 @@ const DailyPostCard: React.FC<{
     post.whatsapp,
     `Oi ${post.ownerName}! Vi sua divulgação de hoje no Clube Damas em movimento e quero saber mais!`
   );
+
+  const actionLinkUrl =
+    sanitizeExternalUrl(post.linkUrl) ||
+    sanitizeExternalUrl(brandWebsite) ||
+    extractSafeUrlFromText(post.text);
 
   return (
     <article
@@ -189,22 +205,40 @@ const DailyPostCard: React.FC<{
         )}
 
         <div
-          className="pt-3 border-t flex items-center justify-between gap-2"
+          className="pt-3 border-t flex flex-wrap items-center justify-between gap-2"
           style={{ borderColor: theme.primaryBorder }}
         >
           <span className="text-[11px]" style={{ color: theme.textMuted }}>
             {formatDateTimeBR(post.updatedAt || post.createdAt)}
           </span>
-          <a
-            href={waUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-transform active:scale-95"
-            style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
-          >
-            <MessageCircle size={14} />
-            <span>Chamar no WhatsApp</span>
-          </a>
+          <div className="flex flex-wrap items-center gap-2 ml-auto">
+            {actionLinkUrl && (
+              <a
+                href={actionLinkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 rounded-xl border text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-transform active:scale-95"
+                style={{
+                  borderColor: theme.primaryBorderStrong,
+                  backgroundColor: theme.primaryTint08,
+                  color: theme.text,
+                }}
+              >
+                <ExternalLink size={13} style={{ color: theme.primary }} />
+                <span>Acessar Link</span>
+              </a>
+            )}
+            <a
+              href={waUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-transform active:scale-95"
+              style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+            >
+              <MessageCircle size={14} />
+              <span>Chamar no WhatsApp</span>
+            </a>
+          </div>
         </div>
       </div>
     </article>
@@ -235,6 +269,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
   const [randomSeed, setRandomSeed] = useState<number>(() => Math.random());
   const [composerOpen, setComposerOpen] = useState(false);
   const [postText, setPostText] = useState('');
+  const [postLinkUrl, setPostLinkUrl] = useState('');
   const [postImages, setPostImages] = useState<string[]>([]);
   const [compressingImgs, setCompressingImgs] = useState(false);
   const [savingPost, setSavingPost] = useState(false);
@@ -279,9 +314,11 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
 
       if (data.myDailyPost) {
         setPostText(data.myDailyPost.text || '');
+        setPostLinkUrl(data.myDailyPost.linkUrl || data.myBrand?.website || '');
         setPostImages(data.myDailyPost.images || []);
       } else {
         setPostText('');
+        setPostLinkUrl(data.myBrand?.website || '');
         setPostImages([]);
       }
 
@@ -396,7 +433,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
     }
     setSavingPost(true);
     try {
-      await api.clubSaveDailyPost(postText.trim(), postImages);
+      await api.clubSaveDailyPost(postText.trim(), postImages, postLinkUrl.trim());
       toast.success('Sua Vitrine do Dia está no ar por 24 horas!');
       setComposerOpen(false);
       await loadClubFeed();
@@ -412,6 +449,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
     try {
       await api.clubDeleteDailyPost();
       setPostText('');
+      setPostLinkUrl(myBrand?.website || '');
       setPostImages([]);
       setComposerOpen(false);
       toast.success('Publicação removida da Vitrine do Dia.');
@@ -940,6 +978,25 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                       />
                     </div>
 
+                    <div>
+                      <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                        Link do botão no rodapé do card (opcional — site, cardápio, catálogo ou Instagram)
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={300}
+                        value={postLinkUrl}
+                        onChange={(e) => setPostLinkUrl(e.target.value)}
+                        placeholder="Ex: https://seusite.com.br ou cardapio.vercel.app"
+                        className="w-full px-4 py-2.5 rounded-2xl border text-sm outline-none"
+                        style={{
+                          backgroundColor: theme.inputBg,
+                          borderColor: theme.inputBorder,
+                          color: theme.inputText,
+                        }}
+                      />
+                    </div>
+
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       {myDailyPost ? (
                         <button
@@ -1022,14 +1079,20 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {orderedPosts.map((post) => (
-                  <DailyPostCard
-                    key={post.id}
-                    post={post}
-                    theme={theme}
-                    isOwn={post.memberId === session.memberId}
-                  />
-                ))}
+                {orderedPosts.map((post) => {
+                  const matchedBrand = directoryBrands.find(
+                    (b) => b.id === post.brandId || b.memberId === post.memberId
+                  );
+                  return (
+                    <DailyPostCard
+                      key={post.id}
+                      post={post}
+                      theme={theme}
+                      isOwn={post.memberId === session.memberId}
+                      brandWebsite={matchedBrand?.website}
+                    />
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1455,8 +1518,11 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                     className="hidden"
                   />
                 </label>
-                <p className="text-[11px]" style={{ color: theme.textMuted }}>
+                <p className="text-[11px] leading-relaxed" style={{ color: theme.textMuted }}>
                   O sistema recorta em 1080×1080 e converte para WebP super leve automaticamente.
+                </p>
+                <p className="text-[11px] font-bold leading-relaxed" style={{ color: theme.details }}>
+                  Atenção: o logo utilizado precisa ter fundo branco ou claro (não utilize fundo escuro).
                 </p>
               </div>
             </div>

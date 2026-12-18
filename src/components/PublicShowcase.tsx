@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Search,
@@ -52,6 +52,25 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const [selectedBrand, setSelectedBrand] = useState<BrandProfile | null>(null);
   const [preRegOpen, setPreRegOpen] = useState(false);
+  const categoryMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!categoryMenuOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (categoryMenuRef.current && !categoryMenuRef.current.contains(e.target as Node)) {
+        setCategoryMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCategoryMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown, true);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [categoryMenuOpen]);
 
   // 5 rapid taps on circular logo open Admin Panel discreetly
   const logoTapsRef = useRef<{ count: number; lastTap: number }>({ count: 0, lastTap: 0 });
@@ -186,8 +205,18 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
   // --- MAIN MOBILE-FIRST #order STYLE VITRINE (NO CLUB BUTTON) ---
   return (
     <div className="flex-grow flex flex-col items-center p-4 pb-24 relative w-full">
+      {/* Full-screen transparent backdrop so tapping anywhere outside closes the mobile Áreas menu immediately */}
+      {categoryMenuOpen && (
+        <div
+          className="fixed inset-0 z-30"
+          onClick={() => setCategoryMenuOpen(false)}
+          onTouchEnd={() => setCategoryMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Top-Left Floating Áreas Dropdown — identical to #order's Menu button */}
-      <div className="fixed top-4 left-4 z-40">
+      <div ref={categoryMenuRef} className="fixed top-4 left-4 z-40">
         <button
           type="button"
           onClick={() => setCategoryMenuOpen((v) => !v)}
@@ -279,7 +308,10 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
 
       <h1
         className="text-3xl sm:text-4xl font-serif font-bold mb-3 text-center tracking-tight"
-        style={{ color: theme.brandText }}
+        style={{
+          color: theme.brandText,
+          textShadow: '0 2px 12px rgba(0, 0, 0, 0.35)',
+        }}
       >
         {settings.brandName || 'Damas em movimento'}
       </h1>
@@ -287,7 +319,10 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
       {(settings.showcaseSubtitle || settings.slogan) && (
         <p
           className="font-medium mb-6 text-center whitespace-pre-wrap max-w-md mx-auto text-sm leading-relaxed"
-          style={{ color: theme.textMuted }}
+          style={{
+            color: theme.brandText,
+            textShadow: '0 1px 10px rgba(0, 0, 0, 0.38)',
+          }}
         >
           {settings.showcaseSubtitle || settings.slogan}
         </p>
@@ -299,14 +334,19 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
           className="relative flex items-center rounded-full border backdrop-blur-xl shadow-sm overflow-hidden"
           style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
         >
-          <Search size={17} className="ml-4 shrink-0" style={{ color: theme.primary }} />
+          <Search size={17} className="ml-4 shrink-0" style={{ color: theme.brandText }} />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Buscar por marca, nome, produto ou serviço..."
-            className="w-full px-3.5 py-3 text-sm bg-transparent outline-none"
-            style={{ color: theme.text }}
+            className="vitrine-search-input w-full px-3.5 py-3 text-sm bg-transparent outline-none font-medium"
+            style={
+              {
+                color: theme.brandText,
+                '--vitrine-placeholder': theme.brandText,
+              } as React.CSSProperties
+            }
           />
           {searchQuery && (
             <button
@@ -314,7 +354,7 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
               onClick={() => setSearchQuery('')}
               aria-label="Limpar busca"
               className="mr-3 p-1.5 rounded-full cursor-pointer"
-              style={{ color: theme.textMuted }}
+              style={{ color: theme.brandText }}
             >
               <X size={15} />
             </button>
@@ -391,11 +431,14 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
               <div className="flex flex-col items-center text-center space-y-1.5">
                 <h2
                   className="text-2xl font-serif font-bold tracking-tight"
-                  style={{ color: theme.categoryText }}
+                  style={{
+                    color: theme.brandText,
+                    textShadow: '0 2px 12px rgba(0, 0, 0, 0.38)',
+                  }}
                 >
                   {group.title}
                 </h2>
-                <div className="h-[1px] w-16" style={{ backgroundColor: theme.primaryBorderStrong }} />
+                <div className="h-[1px] w-16" style={{ backgroundColor: theme.brandText, opacity: 0.85 }} />
               </div>
 
               <div className="grid grid-cols-2 gap-3.5 sm:gap-4">

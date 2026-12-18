@@ -184,6 +184,7 @@ export interface DailyShowcasePost {
   whatsapp: string;
   avatar: string; // Brand logo 1080x1080 WebP
   text: string;
+  linkUrl?: string;
   images: string[]; // Up to 5 WebP 1080x1080 images
   createdAt: number;
   updatedAt: number;

@@ -877,13 +877,16 @@ export function createApiApp(): Express {
 
   app.get('/api/auth/admin/status', async (_req, res) => {
     try {
+      const authSnap = await getDoc(doc(db, 'configuracoes', 'admin_auth'));
+      const hasHash = authSnap.exists() && typeof authSnap.data()?.passwordHash === 'string';
+      if (hasHash) {
+        return res.json({ configured: true, source: 'firestore' });
+      }
       const envPass = (process.env.ADMIN_PASSCODE || '').trim();
       if (envPass) {
         return res.json({ configured: true, source: 'env' });
       }
-      const authSnap = await getDoc(doc(db, 'configuracoes', 'admin_auth'));
-      const hasHash = authSnap.exists() && typeof authSnap.data()?.passwordHash === 'string';
-      return res.json({ configured: hasHash, source: hasHash ? 'firestore' : 'unclaimed' });
+      return res.json({ configured: false, source: 'unclaimed' });
     } catch (err: any) {
       console.error('[admin/status] error:', err?.message || err);
       const isPerm =
@@ -903,12 +906,6 @@ export function createApiApp(): Express {
       return res.status(429).json({ error: 'Muitas tentativas. Aguarde alguns minutos.' });
     }
     try {
-      const envPass = (process.env.ADMIN_PASSCODE || '').trim();
-      if (envPass) {
-        return res
-          .status(409)
-          .json({ error: 'A senha administrativa já está definida nas variáveis do servidor.' });
-      }
       const authRef = doc(db, 'configuracoes', 'admin_auth');
       const existing = await getDoc(authRef);
       if (existing.exists() && typeof existing.data()?.passwordHash === 'string') {
@@ -917,8 +914,8 @@ export function createApiApp(): Express {
           .json({ error: 'A senha do Painel Admin já foi configurada anteriormente.' });
       }
       const password = String(req.body?.password || '').trim();
-      if (password.length < 6 || password.length > 72) {
-        return res.status(400).json({ error: 'Crie uma senha com pelo menos 6 caracteres.' });
+      if (password.length < 4 || password.length > 72) {
+        return res.status(400).json({ error: 'Crie uma senha com pelo menos 4 caracteres.' });
       }
       const passwordHash = hashPassword(password);
       await setDoc(
@@ -950,6 +947,16 @@ export function createApiApp(): Express {
         return res.status(400).json({ error: 'Informe a senha de acesso.' });
       }
 
+      const authSnap = await getDoc(doc(db, 'configuracoes', 'admin_auth'));
+      const storedHash = authSnap.exists() ? String(authSnap.data()?.passwordHash || '') : '';
+      if (storedHash) {
+        if (!verifyPasswordHash(password, storedHash)) {
+          return res.status(401).json({ error: 'Senha incorreta.' });
+        }
+        const token = await createAdminSessionToken();
+        return res.json({ token });
+      }
+
       const envPass = (process.env.ADMIN_PASSCODE || '').trim();
       if (envPass) {
         if (!safeEqualStrings(password, envPass)) {
@@ -959,19 +966,9 @@ export function createApiApp(): Express {
         return res.json({ token });
       }
 
-      const authSnap = await getDoc(doc(db, 'configuracoes', 'admin_auth'));
-      const storedHash = authSnap.exists() ? String(authSnap.data()?.passwordHash || '') : '';
-      if (!storedHash) {
-        return res
-          .status(409)
-          .json({ error: 'Nenhuma senha configurada ainda. Crie sua senha inicial.' });
-      }
-      if (!verifyPasswordHash(password, storedHash)) {
-        return res.status(401).json({ error: 'Senha incorreta.' });
-      }
-
-      const token = await createAdminSessionToken();
-      return res.json({ token });
+      return res
+        .status(409)
+        .json({ error: 'Nenhuma senha configurada ainda. Crie sua senha inicial.' });
     } catch (err: any) {
       console.error('[admin/login] error:', err?.message || err);
       return res.status(500).json({ error: 'Erro ao validar login administrativo.' });
@@ -980,17 +977,11 @@ export function createApiApp(): Express {
 
   app.post('/api/auth/admin/change-password', requireAdmin, async (req, res) => {
     try {
-      const envPass = (process.env.ADMIN_PASSCODE || '').trim();
-      if (envPass) {
-        return res.status(400).json({
-          error: 'A senha está controlada pela variável ADMIN_PASSCODE no servidor. Altere por lá.',
-        });
-      }
       const newPassword = String(req.body?.newPassword || '').trim();
-      if (newPassword.length < 6 || newPassword.length > 72) {
+      if (newPassword.length < 4 || newPassword.length > 72) {
         return res
           .status(400)
-          .json({ error: 'A nova senha precisa ter entre 6 e 72 caracteres.' });
+          .json({ error: 'A nova senha precisa ter entre 4 e 72 caracteres.' });
       }
       await setDoc(
         doc(db, 'configuracoes', 'admin_auth'),

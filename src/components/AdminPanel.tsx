@@ -335,14 +335,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const handleClaimAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (passwordInput.trim().length < 6) {
-      toast.error('Crie uma senha com pelo menos 6 caracteres.');
+    if (passwordInput.trim().length < 4) {
+      toast.error('Crie uma senha com pelo menos 4 caracteres.');
       return;
     }
     if (passwordInput !== confirmPasswordInput) {
       toast.error('As senhas não conferem.');
       return;
     }
+    setAuthError('');
     setSubmittingAuth(true);
     try {
       const res = await api.adminClaim(passwordInput.trim());
@@ -353,7 +354,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       toast.success('Senha administrativa configurada com sucesso!');
       await loadDashboard();
     } catch (err: any) {
-      toast.error(err?.message || 'Erro ao criar senha administrativa.');
+      const msg = err?.message || 'Erro ao criar senha administrativa.';
+      setAuthError(msg);
+      toast.error(msg);
     } finally {
       setSubmittingAuth(false);
     }
@@ -362,6 +365,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const handleLoginAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!passwordInput.trim()) return;
+    setAuthError('');
     setSubmittingAuth(true);
     try {
       const res = await api.adminLogin(passwordInput.trim());
@@ -370,7 +374,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setPasswordInput('');
       await loadDashboard();
     } catch (err: any) {
-      toast.error(err?.message || 'Senha incorreta.');
+      const msg = err?.message || 'Senha incorreta.';
+      setAuthError(msg);
+      toast.error(msg);
     } finally {
       setSubmittingAuth(false);
     }
@@ -797,14 +803,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           <form onSubmit={isClaim ? handleClaimAdmin : handleLoginAdmin} className="space-y-4">
             <div>
               <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
-                {isClaim ? 'Nova senha administrativa (mín. 6 caracteres)' : 'Senha de acesso'}
+                {isClaim ? 'Nova senha administrativa (mín. 4 caracteres)' : 'Senha de acesso'}
               </label>
               <input
                 type="password"
                 required
-                minLength={isClaim ? 6 : 1}
+                minLength={isClaim ? 4 : 1}
                 value={passwordInput}
-                onChange={(e) => setPasswordInput(e.target.value)}
+                onChange={(e) => {
+                  setPasswordInput(e.target.value);
+                  if (authError) setAuthError('');
+                }}
                 placeholder="Digite sua senha"
                 className="w-full px-4 py-3 rounded-xl border text-sm outline-none"
                 style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
@@ -819,7 +828,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <input
                   type="password"
                   required
-                  minLength={6}
+                  minLength={4}
                   value={confirmPasswordInput}
                   onChange={(e) => setConfirmPasswordInput(e.target.value)}
                   placeholder="Repita a senha"
@@ -3040,8 +3049,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                if (newAdminPassword.trim().length < 6) {
-                  toast.error('A nova senha precisa ter no mínimo 6 caracteres.');
+                if (newAdminPassword.trim().length < 4) {
+                  toast.error('A nova senha precisa ter no mínimo 4 caracteres.');
                   return;
                 }
                 setChangingPass(true);
@@ -3061,10 +3070,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <div className="flex flex-col sm:flex-row gap-2.5">
                 <input
                   type="password"
-                  minLength={6}
+                  minLength={4}
                   value={newAdminPassword}
                   onChange={(e) => setNewAdminPassword(e.target.value)}
-                  placeholder="Nova senha (mín. 6 caracteres)"
+                  placeholder="Nova senha (mín. 4 caracteres)"
                   className="flex-1 px-4 py-2.5 rounded-xl border text-sm outline-none"
                 />
                 <button

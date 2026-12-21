@@ -172,6 +172,21 @@ export function formatPhoneBR(raw: string): string {
 }
 
 /**
+ * Masks free typing into Brazilian phone format: (11) 99999-9999 or (11) 9999-9999.
+ */
+export function maskPhoneBR(raw: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  const local = digits.startsWith('55') && digits.length >= 12 ? digits.slice(2) : digits;
+  const trimmed = local.slice(0, 11);
+  if (trimmed.length <= 2) return trimmed;
+  if (trimmed.length <= 6) return `(${trimmed.slice(0, 2)}) ${trimmed.slice(2)}`;
+  if (trimmed.length <= 10) {
+    return `(${trimmed.slice(0, 2)}) ${trimmed.slice(2, 6)}-${trimmed.slice(6)}`;
+  }
+  return `(${trimmed.slice(0, 2)}) ${trimmed.slice(2, 7)}-${trimmed.slice(7)}`;
+}
+
+/**
  * Builds a safe https://wa.me/ link with a pre-filled UTF-8 encoded message.
  */
 export function buildWhatsAppUrl(phone: string, message: string): string {

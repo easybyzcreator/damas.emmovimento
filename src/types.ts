@@ -1,4 +1,4 @@
-export type AppRoute = 'vitrine' | 'site' | 'clube' | 'admin';
+export type AppRoute = 'vitrine' | 'site' | 'clube' | 'admin' | 'contrato';
 
 export type MemberStatus = 'ativo' | 'pausado' | 'inadimplente';
 
@@ -247,3 +247,80 @@ export interface MemberSessionInfo {
   subscriptionStatus: SubscriptionStatus;
   brandId: string;
 }
+
+export type ContractStatus = 'aguardando_assinatura' | 'assinado' | 'cancelado';
+
+export type ContractPeriodicity = 'mensal' | 'trimestral' | 'semestral' | 'anual';
+
+export interface ContractTemplate {
+  title: string;
+  contractorName: string;
+  contractorBrand: string;
+  contractorDocument: string;
+  contractorAddress: string;
+  contractorContact: string;
+  defaultServiceName: string;
+  defaultPeriodicity: ContractPeriodicity;
+  defaultPeriodicityLabel: string;
+  defaultMonthlyValue: number;
+  defaultSetupFee: number;
+  defaultBillingDay: number;
+  activationInstructions: string;
+  clausesText: string;
+  updatedAt: number;
+}
+
+export interface ContractSignatureReceipt {
+  hash: string;
+  fullSha256: string;
+  signedAt: number;
+  signedAtBr: string;
+  ipAddress: string;
+  userAgent: string;
+  validationNotice: string;
+}
+
+export interface ContractRecord {
+  id: string;
+  slug: string;
+  status: ContractStatus;
+  title: string;
+  // 01. Contratada
+  contractorName: string;
+  contractorBrand: string;
+  contractorDocument: string;
+  contractorAddress: string;
+  contractorContact: string;
+  // 02. Contratante
+  clientName: string;
+  clientTradeName: string;
+  clientCpfCnpj: string;
+  clientBirthDate: string; // DD/MM/AAAA
+  clientEmail: string;
+  clientWhatsapp: string;
+  clientAddress: string;
+  // 03. Plano e valores
+  serviceName: string;
+  periodicity: ContractPeriodicity;
+  periodicityLabel: string;
+  monthlyValue: number;
+  setupFee: number;
+  billingDay: number;
+  firstDueDateBr: string; // DD/MM/AAAA
+  // Instruções e cláusulas (editáveis por contrato)
+  activationInstructions: string;
+  clausesText: string;
+  // Assinatura eletrônica
+  signedName?: string;
+  acceptedTerms?: boolean;
+  signatureReceipt?: ContractSignatureReceipt;
+  // Preparação Asaas (Fase 2)
+  memberId?: string;
+  asaasSyncStatus: 'pendente' | 'pronto' | 'sincronizado';
+  asaasCustomerId?: string;
+  asaasSubscriptionId?: string;
+  adminNotes?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+

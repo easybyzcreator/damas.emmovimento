@@ -19,15 +19,23 @@ import { PublicShowcase } from './components/PublicShowcase';
 import { OfficialSite } from './components/OfficialSite';
 import { MembersClub } from './components/MembersClub';
 import { AdminPanel } from './components/AdminPanel';
+import { PublicContractPage } from './components/PublicContractPage';
 import Footer from './components/Footer';
 
 function parseRouteFromLocation(): AppRoute {
   const path = window.location.pathname.toLowerCase();
   const hash = window.location.hash.toLowerCase();
+  if (path.startsWith('/contrato/')) return 'contrato';
   if (path.startsWith('/admin') || hash.includes('admin')) return 'admin';
   if (path.startsWith('/clube') || hash.includes('clube')) return 'clube';
   if (path.startsWith('/site') || hash.includes('site')) return 'site';
   return 'vitrine';
+}
+
+function parseContractSlugFromLocation(): string {
+  const path = window.location.pathname;
+  const match = /^\/contrato\/([^/?#]+)/i.exec(path);
+  return match ? decodeURIComponent(match[1]).trim() : '';
 }
 
 function routeToPath(route: AppRoute): string {
@@ -46,6 +54,7 @@ function routeToPath(route: AppRoute): string {
 
 export default function App() {
   const [route, setRoute] = useState<AppRoute>(() => parseRouteFromLocation());
+  const [contractSlug, setContractSlug] = useState<string>(() => parseContractSlugFromLocation());
   const [settings, setSettings] = useState<CommunitySettings>(DEFAULT_COMMUNITY_SETTINGS);
   const [categories, setCategories] = useState<BusinessCategory[]>(DEFAULT_BUSINESS_CATEGORIES);
   const [brands, setBrands] = useState<BrandProfile[]>([]);
@@ -62,7 +71,10 @@ export default function App() {
   };
 
   useEffect(() => {
-    const onPop = () => setRoute(parseRouteFromLocation());
+    const onPop = () => {
+      setRoute(parseRouteFromLocation());
+      setContractSlug(parseContractSlugFromLocation());
+    };
     window.addEventListener('popstate', onPop);
     window.addEventListener('hashchange', onPop);
     return () => {
@@ -166,13 +178,15 @@ export default function App() {
 
     const brandTitle = settings.brandName || 'Damas em movimento';
     const suffix =
-      route === 'admin'
-        ? ' · Painel Admin'
-        : route === 'clube'
-          ? ' · Clube das Membras'
-          : route === 'site'
-            ? ' · Comunidade'
-            : ' · Vitrine de Marcas';
+      route === 'contrato'
+        ? ' · Contrato Oficial'
+        : route === 'admin'
+          ? ' · Painel Admin'
+          : route === 'clube'
+            ? ' · Clube das Membras'
+            : route === 'site'
+              ? ' · Comunidade'
+              : ' · Vitrine de Marcas';
     document.title = `${brandTitle}${suffix}`;
 
     const themeColorMeta =
@@ -222,6 +236,15 @@ export default function App() {
     theme.categoryText,
     theme.brandText,
   ]);
+
+  if (route === 'contrato') {
+    return (
+      <>
+        <Toaster position="top-center" richColors />
+        <PublicContractPage slug={contractSlug} />
+      </>
+    );
+  }
 
   return (
     <div

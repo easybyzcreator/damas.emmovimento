@@ -43,6 +43,7 @@ import { api, ApiError, getMemberToken, setMemberToken } from '../services/apiCl
 import { compressToSquareWebP1080 } from '../utils/imageCompressor';
 import {
   buildInstagramUrl,
+  maskPhoneBR,
   buildWhatsAppUrl,
   formatDateTimeBR,
   formatInstagramHandle,
@@ -644,11 +645,13 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
               </label>
               <input
                 type="tel"
+                inputMode="numeric"
+                maxLength={15}
                 required
                 value={whatsappInput}
-                onChange={(e) => setWhatsappInput(e.target.value)}
+                onChange={(e) => setWhatsappInput(maskPhoneBR(e.target.value))}
                 placeholder="(11) 99999-9999"
-                className="w-full px-4 py-3 rounded-xl border text-sm outline-none"
+                className="w-full px-4 py-3 rounded-xl border text-sm font-mono outline-none"
                 style={{
                   backgroundColor: theme.inputBg,
                   borderColor: theme.inputBorder,
@@ -1655,9 +1658,14 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 </label>
                 <input
                   type="tel"
+                  inputMode="numeric"
+                  maxLength={15}
                   value={brandForm.whatsapp}
-                  onChange={(e) => setBrandForm({ ...brandForm, whatsapp: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
+                  onChange={(e) =>
+                    setBrandForm({ ...brandForm, whatsapp: maskPhoneBR(e.target.value) })
+                  }
+                  placeholder="(11) 99999-9999"
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono outline-none"
                   style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
                 />
               </div>

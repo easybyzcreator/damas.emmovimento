@@ -78,6 +78,16 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+  publicGetContract: (slug: string) =>
+    requestJson<{ contract: any; brandLogo?: string; brandName?: string }>(
+      `/api/public/contracts/${encodeURIComponent(slug)}`,
+      { method: 'GET' }
+    ),
+  publicSignContract: (slug: string, data: Record<string, unknown>) =>
+    requestJson<{ contract: any }>(
+      `/api/public/contracts/${encodeURIComponent(slug)}/sign`,
+      { method: 'POST', body: JSON.stringify(data) }
+    ),
 
   // Admin auth
   adminAuthStatus: () =>
@@ -259,6 +269,34 @@ export const api = {
     requestJson<{ settings: any }>(
       '/api/admin/settings',
       { method: 'PUT', body: JSON.stringify(data) },
+      'admin'
+    ),
+
+  // Admin Contracts
+  adminListContracts: () =>
+    requestJson<{ template: any; contracts: any[] }>('/api/admin/contracts', { method: 'GET' }, 'admin'),
+  adminSaveContractTemplate: (data: Record<string, unknown>) =>
+    requestJson<{ template: any }>(
+      '/api/admin/contracts/template',
+      { method: 'PUT', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminCreateContract: (data: Record<string, unknown>) =>
+    requestJson<{ contract: any }>(
+      '/api/admin/contracts',
+      { method: 'POST', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminUpdateContract: (contractId: string, data: Record<string, unknown>) =>
+    requestJson<{ contract: any }>(
+      `/api/admin/contracts/${encodeURIComponent(contractId)}`,
+      { method: 'PATCH', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminDeleteContract: (contractId: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/contracts/${encodeURIComponent(contractId)}`,
+      { method: 'DELETE' },
       'admin'
     ),
 };

@@ -4,6 +4,7 @@ import { X, Sparkles, UserPlus, CheckCircle2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BusinessCategory, CommunitySettings, PreRegistrationOrigin } from '../types';
 import { getBrandTheme } from '../utils/brandTheme';
+import { maskPhoneBR } from '../utils/brDate';
 import { api } from '../services/apiClient';
 
 interface PreRegisterModalProps {
@@ -219,11 +220,13 @@ export const PreRegisterModal: React.FC<PreRegisterModalProps> = ({
                     </label>
                     <input
                       type="tel"
+                      inputMode="numeric"
+                      maxLength={15}
                       required
                       value={whatsapp}
-                      onChange={(e) => setWhatsapp(e.target.value)}
+                      onChange={(e) => setWhatsapp(maskPhoneBR(e.target.value))}
                       placeholder="(11) 99999-9999"
-                      className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
+                      className="w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono outline-none"
                       style={{
                         backgroundColor: theme.inputBg,
                         borderColor: theme.inputBorder,

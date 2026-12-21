@@ -30,6 +30,16 @@ input, textarea, select {
   color: #111827; /* Force dark text for form fields on light surfaces */
 }
 
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: #111827 !important;
+  -webkit-box-shadow: 0 0 0px 1000px #ffffff inset !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
 .vitrine-search-input::placeholder {
   color: var(--vitrine-placeholder, currentColor);
   opacity: 0.94;
@@ -476,3 +486,59 @@ h1, h2, h3, h4, h5, h6 {
     --totem-zoom: 1.65;
   }
 }
+
+/* Official Contract PDF / Print Layout */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  body.printing-contract-modal * {
+    visibility: hidden;
+  }
+
+  body.printing-contract-modal .contract-print-sheet,
+  body.printing-contract-modal .contract-print-sheet * {
+    visibility: visible;
+  }
+
+  body.printing-contract-modal .contract-print-sheet {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+  }
+
+  .contract-print-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .contract-print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+

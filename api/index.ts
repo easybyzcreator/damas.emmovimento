@@ -175,6 +175,227 @@ interface CommissionPayoutRecord {
   notes?: string;
 }
 
+type ContractStatus = 'aguardando_assinatura' | 'assinado' | 'cancelado';
+type ContractPeriodicity = 'mensal' | 'trimestral' | 'semestral' | 'anual';
+
+interface ContractTemplate {
+  title: string;
+  contractorName: string;
+  contractorBrand: string;
+  contractorDocument: string;
+  contractorAddress: string;
+  contractorContact: string;
+  defaultServiceName: string;
+  defaultPeriodicity: ContractPeriodicity;
+  defaultPeriodicityLabel: string;
+  defaultMonthlyValue: number;
+  defaultSetupFee: number;
+  defaultBillingDay: number;
+  activationInstructions: string;
+  clausesText: string;
+  updatedAt: number;
+}
+
+interface ContractSignatureReceipt {
+  hash: string;
+  fullSha256: string;
+  signedAt: number;
+  signedAtBr: string;
+  ipAddress: string;
+  userAgent: string;
+  validationNotice: string;
+}
+
+interface ContractRecord {
+  id: string;
+  slug: string;
+  status: ContractStatus;
+  title: string;
+  contractorName: string;
+  contractorBrand: string;
+  contractorDocument: string;
+  contractorAddress: string;
+  contractorContact: string;
+  clientName: string;
+  clientTradeName: string;
+  clientCpfCnpj: string;
+  clientBirthDate: string;
+  clientEmail: string;
+  clientWhatsapp: string;
+  clientAddress: string;
+  serviceName: string;
+  periodicity: ContractPeriodicity;
+  periodicityLabel: string;
+  monthlyValue: number;
+  setupFee: number;
+  billingDay: number;
+  firstDueDateBr: string;
+  activationInstructions: string;
+  clausesText: string;
+  signedName?: string;
+  acceptedTerms?: boolean;
+  signatureReceipt?: ContractSignatureReceipt;
+  memberId?: string;
+  asaasSyncStatus: 'pendente' | 'pronto' | 'sincronizado';
+  asaasCustomerId?: string;
+  asaasSubscriptionId?: string;
+  adminNotes?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+const CONTRACT_DOC_PREFIX = 'ctr_';
+const CONTRACT_TEMPLATE_DOC_ID = 'ctr_template';
+
+const DEFAULT_CONTRACT_TEMPLATE: ContractTemplate = {
+  title: 'CONTRATO DE ADESÃO À COMUNIDADE & LICENCIAMENTO DE VITRINE DIGITAL - EASY CLUB',
+  contractorName: 'PATRICIA GUIMARÃES',
+  contractorBrand: 'EASY BYZ CREATOR',
+  contractorDocument: '',
+  contractorAddress: 'Santa Ana, CA - EUA',
+  contractorContact: '',
+  defaultServiceName: 'Comunidade Damas em movimento (Clube + Vitrine Pública)',
+  defaultPeriodicity: 'mensal',
+  defaultPeriodicityLabel: 'MENSAL (CONTRATO ANUAL)',
+  defaultMonthlyValue: 69.9,
+  defaultSetupFee: 0,
+  defaultBillingDay: 10,
+  activationInstructions: [
+    'Para que a gestão da comunidade ative o seu acesso ao Clube das Membras e publique a sua marca na Vitrine Pública, a CONTRATANTE deverá seguir os passos abaixo:',
+    '',
+    '1. Confirmação de Cadastro e Assinatura: Preencher corretamente todos os dados cadastrais deste contrato e concluir a assinatura eletrônica ao final da página.',
+    '',
+    '2. Envio da Identidade Visual: Enviar o logotipo da marca em alta resolução (1080×1080, preferencialmente com fundo branco ou claro), descrição dos produtos/serviços, WhatsApp, Instagram e site (se houver).',
+    '',
+    '3. Pagamento da Adesão / Mensalidade: Efetuar o pagamento conforme o plano escolhido. Após a confirmação, a CONTRATADA liberará o código individual e intransferível de acesso ao Clube.',
+    '',
+    '4. Prazo de Ativação: A liberação da Vitrine Pública e do acesso ao Clube ocorre em até 2 dias úteis após a assinatura deste contrato e confirmação do primeiro pagamento.',
+  ].join('\n'),
+  clausesText: [
+    'CLÁUSULA 1 – DO OBJETO',
+    'O presente contrato tem por objeto a adesão da CONTRATANTE à comunidade empresarial feminina DAMAS EM MOVIMENTO, contemplando a publicação da sua marca na Vitrine Pública, acesso individual ao Clube das Membras (Vitrine do Dia 24h, busca interna e agenda de eventos) e participação no ecossistema de networking.',
+    '',
+    'CLÁUSULA 2 – DO ACESSO INDIVIDUAL E INTRANSFERÍVEL',
+    'O acesso ao Clube das Membras e aos grupos oficiais da comunidade é estritamente pessoal e intransferível, sendo vedado o compartilhamento de senha, código individual ou acessos com terceiros não autorizados.',
+    '',
+    'CLÁUSULA 3 – DOS VALORES, PLANO E VENCIMENTO',
+    'A CONTRATANTE opta pelo plano indicado no Quadro 03 deste instrumento, com valores expressos em moeda corrente nacional (Real - R$).',
+    '3.1. O não pagamento da mensalidade até a data de vencimento poderá ocasionar a suspensão temporária da exibição da marca na Vitrine Pública e do acesso ao Clube até a regularização.',
+    '3.2. Em caso de atraso superior ao prazo de tolerância, poderão incidir multa moratória de 2% sobre o valor da parcela em atraso e juros de mora de 1% ao mês.',
+    '',
+    'CLÁUSULA 4 – POLÍTICA DE CANCELAMENTO E REEMBOLSO',
+    'A CONTRATANTE possui direito de arrependimento no prazo de 7 (sete) dias corridos contados da contratação inicial. Após esse prazo, não há reembolso de mensalidades já pagas, podendo o cancelamento futuro ser solicitado mediante aviso prévio à gestão antes do próximo ciclo de cobrança.',
+    '',
+    'CLÁUSULA 5 – CONDUTA, ÉTICA E RESPONSABILIDADE PELOS SERVIÇOS',
+    '5.1. Cada empreendedora é integralmente responsável pela veracidade das informações publicadas em seu perfil, pelos preços praticados, pela qualidade de seus produtos/serviços e pelas negociações realizadas diretamente com clientes ou colegas.',
+    '5.2. A CONTRATADA atua como facilitadora de conexões e vitrine digital, não intermediando pagamentos entre a CONTRATANTE e seus clientes finais.',
+    '',
+    'CLÁUSULA 6 – PRIVACIDADE E USO DE IMAGEM DA MARCA',
+    'A CONTRATANTE autoriza a exibição pública do nome da marca, logotipo, descrição, cidade, Instagram, site e WhatsApp comercial na Vitrine Pública, Site Institucional e materiais de divulgação da comunidade enquanto mantiver assinatura ativa.',
+    '',
+    'CLÁUSULA 7 – FORO',
+    'Fica eleito o foro da comarca da sede da CONTRATADA para dirimir quaisquer dúvidas ou controvérsias oriundas deste instrumento, com renúncia expressa a qualquer outro.',
+  ].join('\n'),
+  updatedAt: 0,
+};
+
+function sanitizeContractPeriodicity(raw: unknown): ContractPeriodicity {
+  const val = String(raw || '').trim().toLowerCase();
+  if (val === 'trimestral' || val === 'semestral' || val === 'anual') return val;
+  return 'mensal';
+}
+
+function buildContractSlug(clientName: string): string {
+  const base = String(clientName || 'cliente')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 36);
+  const rand = crypto.randomBytes(5).toString('hex');
+  return `${base || 'contrato'}-${rand}`;
+}
+
+function formatBrasiliaTimestamp(ms: number): string {
+  try {
+    return new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).format(new Date(ms));
+  } catch {
+    return new Date(ms).toISOString();
+  }
+}
+
+function extractClientIp(req: Request): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim().slice(0, 80);
+  }
+  if (Array.isArray(forwarded) && forwarded[0]) {
+    return String(forwarded[0]).split(',')[0].trim().slice(0, 80);
+  }
+  return String(req.ip || req.socket?.remoteAddress || 'não identificado').slice(0, 80);
+}
+
+function sanitizeContractRecordPublic(contract: ContractRecord) {
+  const { adminNotes: _hidden, ...publicContract } = contract;
+  return publicContract;
+}
+
+const LEGACY_CONTRACT_TITLES = new Set([
+  'CONTRATO DE ADESÃO À COMUNIDADE & LICENCIAMENTO DE VITRINE DIGITAL',
+  'CONTRATO DE ADESÃO À COMUNIDADE & LICENCIAMENTO DE VITRINE DIGITAL - EASY GROUP',
+]);
+
+function upgradeLegacyContractDefaults<T extends {
+  title?: string;
+  contractorName?: string;
+  contractorBrand?: string;
+  contractorAddress?: string;
+  contractorContact?: string;
+  status?: string;
+}>(record: T): T {
+  // Never alter already signed contracts
+  if (record.status === 'assinado') return record;
+  const next = { ...record };
+  if (next.title && LEGACY_CONTRACT_TITLES.has(next.title)) {
+    next.title = DEFAULT_CONTRACT_TEMPLATE.title;
+  }
+  if (next.contractorName === 'GESTÃO DAMAS EM MOVIMENTO') {
+    next.contractorName = DEFAULT_CONTRACT_TEMPLATE.contractorName;
+  }
+  if (next.contractorBrand === 'DAMAS EM MOVIMENTO') {
+    next.contractorBrand = DEFAULT_CONTRACT_TEMPLATE.contractorBrand;
+  }
+  if (next.contractorAddress === 'Cabreúva - SP') {
+    next.contractorAddress = DEFAULT_CONTRACT_TEMPLATE.contractorAddress;
+  }
+  if (next.contractorContact === 'WhatsApp Oficial da Comunidade') {
+    next.contractorContact = '';
+  }
+  return next;
+}
+
+async function getContractTemplateFromDb(): Promise<ContractTemplate> {
+  const snap = await getDoc(doc(db, 'eventos_interesses', CONTRACT_TEMPLATE_DOC_ID)).catch(() => null);
+  if (snap?.exists()) {
+    const raw = snap.data() as Partial<ContractTemplate>;
+    return upgradeLegacyContractDefaults({
+      ...DEFAULT_CONTRACT_TEMPLATE,
+      ...raw,
+    });
+  }
+  return { ...DEFAULT_CONTRACT_TEMPLATE };
+}
+
 // --- Firebase Client Initialization (scoped public Firebase web config for app-damas-em-movimento) ---
 
 const firebaseConfig = {
@@ -934,6 +1155,7 @@ export function createApiApp(): Express {
       const myInterestedEvents = new Set<string>();
 
       for (const d of interestsSnap.docs) {
+        if (d.id.startsWith(CONTRACT_DOC_PREFIX)) continue;
         const item = d.data() as EventInterest;
         interestCounts.set(item.eventId, (interestCounts.get(item.eventId) || 0) + 1);
         if (item.memberId === member.id) {
@@ -1301,6 +1523,7 @@ export function createApiApp(): Express {
         .sort((a, b) => b.createdAt - a.createdAt);
 
       const eventInterests: EventInterest[] = interestsSnap.docs
+        .filter((d) => !d.id.startsWith(CONTRACT_DOC_PREFIX))
         .map((d) => ({ id: d.id, ...(d.data() as Omit<EventInterest, 'id'>) }))
         .sort((a, b) => b.createdAt - a.createdAt);
 
@@ -2448,6 +2671,404 @@ export function createApiApp(): Express {
     } catch (err) {
       console.error('[webhooks/asaas] error:', err);
       return res.status(500).json({ error: 'Erro ao processar webhook Asaas.' });
+    }
+  });
+
+  // ===========================================================================
+  // CONTRACTS (ADMIN TEMPLATE + CRUD + PUBLIC SLUG FILL & SHA-256 SIGNATURE)
+  // Stored under eventos_interesses with docId prefix "ctr_" (server-only,
+  // zero public Firestore listeners, works immediately with live rules).
+  // ===========================================================================
+
+  app.get('/api/public/contracts/:slug', async (req, res) => {
+    try {
+      const slug = cleanString(req.params.slug, 90).toLowerCase();
+      if (!/^[a-z0-9-]{6,90}$/.test(slug)) {
+        return res.status(404).json({ error: 'Contrato não encontrado.' });
+      }
+
+      const allSnap = await getDocs(collection(db, 'eventos_interesses'));
+
+      const foundDoc = allSnap.docs.find(
+        (d) =>
+          d.id.startsWith(CONTRACT_DOC_PREFIX) &&
+          d.id !== CONTRACT_TEMPLATE_DOC_ID &&
+          String((d.data() as Partial<ContractRecord>)?.slug || '').toLowerCase() === slug
+      );
+
+      if (!foundDoc) {
+        return res.status(404).json({ error: 'Link de contrato não encontrado ou removido.' });
+      }
+
+      const contract = upgradeLegacyContractDefaults(foundDoc.data() as ContractRecord);
+      return res.json({
+        contract: sanitizeContractRecordPublic(contract),
+        brandLogo: '/easybyz-contract-logo.png',
+        brandName: 'EASY BYZ CREATOR',
+      });
+    } catch (err) {
+      console.error('[public/contracts/:slug GET] error:', err);
+      return res.status(500).json({ error: 'Erro ao carregar contrato.' });
+    }
+  });
+
+  app.post('/api/public/contracts/:slug/sign', async (req, res) => {
+    try {
+      const slug = cleanString(req.params.slug, 90).toLowerCase();
+      if (!/^[a-z0-9-]{6,90}$/.test(slug)) {
+        return res.status(404).json({ error: 'Contrato não encontrado.' });
+      }
+
+      const allSnap = await getDocs(collection(db, 'eventos_interesses'));
+      const foundDoc = allSnap.docs.find(
+        (d) =>
+          d.id.startsWith(CONTRACT_DOC_PREFIX) &&
+          d.id !== CONTRACT_TEMPLATE_DOC_ID &&
+          String((d.data() as Partial<ContractRecord>)?.slug || '').toLowerCase() === slug
+      );
+
+      if (!foundDoc) {
+        return res.status(404).json({ error: 'Contrato não encontrado.' });
+      }
+
+      const existing = upgradeLegacyContractDefaults(foundDoc.data() as ContractRecord);
+      if (existing.status === 'assinado') {
+        return res.status(409).json({
+          error: 'Este contrato já foi assinado eletronicamente e está travado contra alterações.',
+        });
+      }
+      if (existing.status === 'cancelado') {
+        return res.status(409).json({
+          error: 'Este contrato foi cancelado pela gestão e não aceita novas assinaturas.',
+        });
+      }
+
+      const body = req.body || {};
+      const clientName = cleanString(body.clientName || existing.clientName, 140);
+      const clientTradeName = cleanString(body.clientTradeName ?? existing.clientTradeName, 140);
+      const clientCpfCnpj = cleanString(body.clientCpfCnpj || existing.clientCpfCnpj, 32);
+      const clientBirthDate = cleanString(body.clientBirthDate ?? existing.clientBirthDate, 20);
+      const clientEmail = cleanString(body.clientEmail || existing.clientEmail, 160);
+      const clientWhatsapp = cleanString(body.clientWhatsapp || existing.clientWhatsapp, 30);
+      const clientAddress = cleanString(body.clientAddress || existing.clientAddress, 240);
+      const signedName = cleanString(body.signedName || clientName, 140);
+      const acceptedTerms = body.acceptedTerms === true;
+
+      if (!clientName || clientName.length < 3) {
+        return res.status(400).json({ error: 'Informe seu nome completo ou razão social.' });
+      }
+      const cpfDigits = clientCpfCnpj.replace(/\D/g, '');
+      if (cpfDigits.length !== 11 && cpfDigits.length !== 14) {
+        return res.status(400).json({ error: 'Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.' });
+      }
+      if (!clientEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clientEmail)) {
+        return res.status(400).json({ error: 'Informe um e-mail válido.' });
+      }
+      if (!clientWhatsapp || normalizePhoneBR(clientWhatsapp).length < 10) {
+        return res.status(400).json({ error: 'Informe um WhatsApp válido com DDD.' });
+      }
+      if (!clientAddress || clientAddress.length < 6) {
+        return res.status(400).json({ error: 'Informe seu endereço completo com CEP.' });
+      }
+      if (clientBirthDate && !/^\d{2}\/\d{2}\/\d{4}$/.test(clientBirthDate)) {
+        return res.status(400).json({ error: 'Data de nascimento deve estar no formato DD/MM/AAAA.' });
+      }
+      if (!acceptedTerms) {
+        return res.status(400).json({ error: 'Marque a caixa declarando que leu e aceita todas as cláusulas.' });
+      }
+      if (!signedName || signedName.length < 3) {
+        return res.status(400).json({ error: 'Digite seu nome completo para concluir a assinatura eletrônica.' });
+      }
+
+      const now = Date.now();
+      const signedAtBr = formatBrasiliaTimestamp(now);
+      const ipAddress = extractClientIp(req);
+      const userAgent = cleanString(String(req.headers['user-agent'] || ''), 240);
+
+      const canonicalPayload = JSON.stringify({
+        id: existing.id,
+        slug: existing.slug,
+        title: existing.title,
+        contractorName: existing.contractorName,
+        contractorBrand: existing.contractorBrand,
+        clientName,
+        clientTradeName,
+        clientCpfCnpj,
+        clientBirthDate,
+        clientEmail,
+        clientWhatsapp,
+        clientAddress,
+        serviceName: existing.serviceName,
+        periodicity: existing.periodicity,
+        periodicityLabel: existing.periodicityLabel,
+        monthlyValue: existing.monthlyValue,
+        setupFee: existing.setupFee,
+        billingDay: existing.billingDay,
+        firstDueDateBr: existing.firstDueDateBr,
+        clausesText: existing.clausesText,
+        signedName,
+        signedAt: now,
+        ipAddress,
+      });
+
+      const fullSha256 = crypto.createHash('sha256').update(canonicalPayload).digest('hex').toUpperCase();
+      const shortHash = `DEM-SHA256-${fullSha256.slice(0, 12)}`;
+
+      const signatureReceipt: ContractSignatureReceipt = {
+        hash: shortHash,
+        fullSha256,
+        signedAt: now,
+        signedAtBr,
+        ipAddress,
+        userAgent,
+        validationNotice: 'MP 2.200-2/2001 · Assinatura Eletrônica com Carimbo de Tempo e Hash SHA-256',
+      };
+
+      const updated: ContractRecord = stripUndefined({
+        ...existing,
+        status: 'assinado' as const,
+        clientName,
+        clientTradeName,
+        clientCpfCnpj,
+        clientBirthDate,
+        clientEmail,
+        clientWhatsapp,
+        clientAddress,
+        signedName,
+        acceptedTerms: true,
+        signatureReceipt,
+        asaasSyncStatus: existing.asaasSyncStatus === 'sincronizado' ? 'sincronizado' : 'pronto',
+        updatedAt: now,
+      });
+
+      await setDoc(doc(db, 'eventos_interesses', foundDoc.id), updated);
+
+      // Keep linked member's email synced when present (ready for Asaas Phase 2)
+      if (existing.memberId) {
+        await updateDoc(doc(db, 'membros', existing.memberId), {
+          email: clientEmail,
+          updatedAt: now,
+        }).catch(() => undefined);
+      }
+
+      return res.json({ contract: sanitizeContractRecordPublic(updated) });
+    } catch (err) {
+      console.error('[public/contracts/:slug/sign POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao registrar assinatura eletrônica.' });
+    }
+  });
+
+  app.get('/api/admin/contracts', requireAdmin, async (_req, res) => {
+    try {
+      const [template, allSnap] = await Promise.all([
+        getContractTemplateFromDb(),
+        getDocs(collection(db, 'eventos_interesses')),
+      ]);
+
+      const contracts: ContractRecord[] = allSnap.docs
+        .filter((d) => d.id.startsWith(CONTRACT_DOC_PREFIX) && d.id !== CONTRACT_TEMPLATE_DOC_ID)
+        .map((d) => upgradeLegacyContractDefaults(d.data() as ContractRecord))
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+      return res.json({ template, contracts });
+    } catch (err) {
+      console.error('[admin/contracts GET] error:', err);
+      return res.status(500).json({ error: 'Erro ao carregar contratos.' });
+    }
+  });
+
+  app.put('/api/admin/contracts/template', requireAdmin, async (req, res) => {
+    try {
+      const body = req.body || {};
+      const current = await getContractTemplateFromDb();
+      const monthlyRaw = Number(body.defaultMonthlyValue);
+      const setupRaw = Number(body.defaultSetupFee);
+      const dayRaw = Number(body.defaultBillingDay);
+
+      const nextTemplate: ContractTemplate = {
+        title: cleanString(body.title ?? current.title, 200) || DEFAULT_CONTRACT_TEMPLATE.title,
+        contractorName: cleanString(body.contractorName ?? current.contractorName, 140),
+        contractorBrand: cleanString(body.contractorBrand ?? current.contractorBrand, 140),
+        contractorDocument: cleanString(body.contractorDocument ?? current.contractorDocument, 40),
+        contractorAddress: cleanString(body.contractorAddress ?? current.contractorAddress, 220),
+        contractorContact: cleanString(body.contractorContact ?? current.contractorContact, 160),
+        defaultServiceName: cleanString(body.defaultServiceName ?? current.defaultServiceName, 180),
+        defaultPeriodicity: sanitizeContractPeriodicity(body.defaultPeriodicity ?? current.defaultPeriodicity),
+        defaultPeriodicityLabel: cleanString(body.defaultPeriodicityLabel ?? current.defaultPeriodicityLabel, 80),
+        defaultMonthlyValue: Number.isFinite(monthlyRaw) && monthlyRaw >= 0 ? roundMoney(monthlyRaw) : current.defaultMonthlyValue,
+        defaultSetupFee: Number.isFinite(setupRaw) && setupRaw >= 0 ? roundMoney(setupRaw) : current.defaultSetupFee,
+        defaultBillingDay: Number.isFinite(dayRaw) ? Math.min(28, Math.max(1, Math.round(dayRaw))) : current.defaultBillingDay,
+        activationInstructions: cleanString(body.activationInstructions ?? current.activationInstructions, 8000),
+        clausesText: cleanString(body.clausesText ?? current.clausesText, 30000),
+        updatedAt: Date.now(),
+      };
+
+      await setDoc(doc(db, 'eventos_interesses', CONTRACT_TEMPLATE_DOC_ID), nextTemplate);
+      return res.json({ template: nextTemplate });
+    } catch (err) {
+      console.error('[admin/contracts/template PUT] error:', err);
+      return res.status(500).json({ error: 'Erro ao salvar modelo padrão do contrato.' });
+    }
+  });
+
+  app.post('/api/admin/contracts', requireAdmin, async (req, res) => {
+    try {
+      const body = req.body || {};
+      const template = await getContractTemplateFromDb();
+      const clientName = cleanString(body.clientName, 140);
+      if (!clientName) {
+        return res.status(400).json({ error: 'Informe o nome da cliente / contratante.' });
+      }
+
+      const monthlyRaw = Number(body.monthlyValue);
+      const setupRaw = Number(body.setupFee);
+      const dayRaw = Number(body.billingDay);
+      const now = Date.now();
+      const id = generateId('ctr');
+      const slug = buildContractSlug(clientName);
+
+      const contract: ContractRecord = stripUndefined({
+        id,
+        slug,
+        status: 'aguardando_assinatura' as const,
+        title: cleanString(body.title, 200) || template.title,
+        contractorName: cleanString(body.contractorName, 140) || template.contractorName,
+        contractorBrand: cleanString(body.contractorBrand, 140) || template.contractorBrand,
+        contractorDocument: cleanString(body.contractorDocument ?? template.contractorDocument, 40),
+        contractorAddress: cleanString(body.contractorAddress, 220) || template.contractorAddress,
+        contractorContact: cleanString(body.contractorContact ?? template.contractorContact, 160),
+        clientName,
+        clientTradeName: cleanString(body.clientTradeName, 140),
+        clientCpfCnpj: cleanString(body.clientCpfCnpj, 32),
+        clientBirthDate: cleanString(body.clientBirthDate, 20),
+        clientEmail: cleanString(body.clientEmail, 160),
+        clientWhatsapp: cleanString(body.clientWhatsapp, 30),
+        clientAddress: cleanString(body.clientAddress, 240),
+        serviceName: cleanString(body.serviceName, 180) || template.defaultServiceName,
+        periodicity: sanitizeContractPeriodicity(body.periodicity || template.defaultPeriodicity),
+        periodicityLabel: cleanString(body.periodicityLabel, 80) || template.defaultPeriodicityLabel,
+        monthlyValue: Number.isFinite(monthlyRaw) && monthlyRaw >= 0 ? roundMoney(monthlyRaw) : template.defaultMonthlyValue,
+        setupFee: Number.isFinite(setupRaw) && setupRaw >= 0 ? roundMoney(setupRaw) : template.defaultSetupFee,
+        billingDay: Number.isFinite(dayRaw) ? Math.min(28, Math.max(1, Math.round(dayRaw))) : template.defaultBillingDay,
+        firstDueDateBr: cleanString(body.firstDueDateBr, 20),
+        activationInstructions:
+          typeof body.activationInstructions === 'string'
+            ? cleanString(body.activationInstructions, 8000)
+            : template.activationInstructions,
+        clausesText:
+          typeof body.clausesText === 'string' && body.clausesText.trim()
+            ? cleanString(body.clausesText, 30000)
+            : template.clausesText,
+        memberId: cleanString(body.memberId, 120) || undefined,
+        asaasSyncStatus: 'pendente' as const,
+        adminNotes: cleanString(body.adminNotes, 500) || undefined,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      await setDoc(doc(db, 'eventos_interesses', `${CONTRACT_DOC_PREFIX}${id}`), contract);
+      return res.status(201).json({ contract });
+    } catch (err) {
+      console.error('[admin/contracts POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao criar contrato.' });
+    }
+  });
+
+  app.patch('/api/admin/contracts/:id', requireAdmin, async (req, res) => {
+    try {
+      const contractId = cleanString(req.params.id, 120);
+      const docId = contractId.startsWith(CONTRACT_DOC_PREFIX)
+        ? contractId
+        : `${CONTRACT_DOC_PREFIX}${contractId}`;
+      const ref = doc(db, 'eventos_interesses', docId);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        return res.status(404).json({ error: 'Contrato não encontrado.' });
+      }
+
+      const existing = snap.data() as ContractRecord;
+      const body = req.body || {};
+      const now = Date.now();
+
+      // Signed contracts cannot have their legal terms or client signature altered — only adminNotes/memberId/status cancel
+      if (existing.status === 'assinado') {
+        const nextStatus: ContractStatus =
+          body.status === 'cancelado' ? 'cancelado' : 'assinado';
+        const updatedSigned: ContractRecord = stripUndefined({
+          ...existing,
+          status: nextStatus,
+          memberId: body.memberId !== undefined ? cleanString(body.memberId, 120) || undefined : existing.memberId,
+          adminNotes: body.adminNotes !== undefined ? cleanString(body.adminNotes, 500) || undefined : existing.adminNotes,
+          updatedAt: now,
+        });
+        await setDoc(ref, updatedSigned);
+        return res.json({ contract: updatedSigned });
+      }
+
+      const monthlyRaw = body.monthlyValue !== undefined ? Number(body.monthlyValue) : existing.monthlyValue;
+      const setupRaw = body.setupFee !== undefined ? Number(body.setupFee) : existing.setupFee;
+      const dayRaw = body.billingDay !== undefined ? Number(body.billingDay) : existing.billingDay;
+      const allowedStatus: ContractStatus =
+        body.status === 'cancelado' || body.status === 'aguardando_assinatura'
+          ? body.status
+          : existing.status;
+
+      const updated: ContractRecord = stripUndefined({
+        ...existing,
+        status: allowedStatus,
+        title: body.title !== undefined ? cleanString(body.title, 200) || existing.title : existing.title,
+        contractorName: body.contractorName !== undefined ? cleanString(body.contractorName, 140) : existing.contractorName,
+        contractorBrand: body.contractorBrand !== undefined ? cleanString(body.contractorBrand, 140) : existing.contractorBrand,
+        contractorDocument: body.contractorDocument !== undefined ? cleanString(body.contractorDocument, 40) : existing.contractorDocument,
+        contractorAddress: body.contractorAddress !== undefined ? cleanString(body.contractorAddress, 220) : existing.contractorAddress,
+        contractorContact: body.contractorContact !== undefined ? cleanString(body.contractorContact, 160) : existing.contractorContact,
+        clientName: body.clientName !== undefined ? cleanString(body.clientName, 140) || existing.clientName : existing.clientName,
+        clientTradeName: body.clientTradeName !== undefined ? cleanString(body.clientTradeName, 140) : existing.clientTradeName,
+        clientCpfCnpj: body.clientCpfCnpj !== undefined ? cleanString(body.clientCpfCnpj, 32) : existing.clientCpfCnpj,
+        clientBirthDate: body.clientBirthDate !== undefined ? cleanString(body.clientBirthDate, 20) : existing.clientBirthDate,
+        clientEmail: body.clientEmail !== undefined ? cleanString(body.clientEmail, 160) : existing.clientEmail,
+        clientWhatsapp: body.clientWhatsapp !== undefined ? cleanString(body.clientWhatsapp, 30) : existing.clientWhatsapp,
+        clientAddress: body.clientAddress !== undefined ? cleanString(body.clientAddress, 240) : existing.clientAddress,
+        serviceName: body.serviceName !== undefined ? cleanString(body.serviceName, 180) : existing.serviceName,
+        periodicity: body.periodicity !== undefined ? sanitizeContractPeriodicity(body.periodicity) : existing.periodicity,
+        periodicityLabel: body.periodicityLabel !== undefined ? cleanString(body.periodicityLabel, 80) : existing.periodicityLabel,
+        monthlyValue: Number.isFinite(monthlyRaw) && monthlyRaw >= 0 ? roundMoney(monthlyRaw) : existing.monthlyValue,
+        setupFee: Number.isFinite(setupRaw) && setupRaw >= 0 ? roundMoney(setupRaw) : existing.setupFee,
+        billingDay: Number.isFinite(dayRaw) ? Math.min(28, Math.max(1, Math.round(dayRaw))) : existing.billingDay,
+        firstDueDateBr: body.firstDueDateBr !== undefined ? cleanString(body.firstDueDateBr, 20) : existing.firstDueDateBr,
+        activationInstructions:
+          body.activationInstructions !== undefined
+            ? cleanString(body.activationInstructions, 8000)
+            : existing.activationInstructions,
+        clausesText:
+          body.clausesText !== undefined ? cleanString(body.clausesText, 30000) : existing.clausesText,
+        memberId: body.memberId !== undefined ? cleanString(body.memberId, 120) || undefined : existing.memberId,
+        adminNotes: body.adminNotes !== undefined ? cleanString(body.adminNotes, 500) || undefined : existing.adminNotes,
+        updatedAt: now,
+      });
+
+      await setDoc(ref, updated);
+      return res.json({ contract: updated });
+    } catch (err) {
+      console.error('[admin/contracts/:id PATCH] error:', err);
+      return res.status(500).json({ error: 'Erro ao atualizar contrato.' });
+    }
+  });
+
+  app.delete('/api/admin/contracts/:id', requireAdmin, async (req, res) => {
+    try {
+      const contractId = cleanString(req.params.id, 120);
+      const docId = contractId.startsWith(CONTRACT_DOC_PREFIX)
+        ? contractId
+        : `${CONTRACT_DOC_PREFIX}${contractId}`;
+      if (docId === CONTRACT_TEMPLATE_DOC_ID) {
+        return res.status(400).json({ error: 'Não é possível excluir o modelo padrão.' });
+      }
+      await deleteDoc(doc(db, 'eventos_interesses', docId));
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/contracts/:id DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao excluir contrato.' });
     }
   });
 

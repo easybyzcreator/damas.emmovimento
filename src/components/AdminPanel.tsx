@@ -29,6 +29,7 @@ import {
   Clock,
   X,
   Wallet,
+  FileSignature,
 } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'sonner';
@@ -58,12 +59,14 @@ import {
   formatRemaining24h,
   isValidDateBR,
   maskCurrencyBRL,
+  maskPhoneBR,
   maskTime24h,
   normalizeSearchText,
 } from '../utils/brDate';
 import { BrazilianDatePicker } from './BrazilianDatePicker';
 import { LiveThemePreview } from './LiveThemePreview';
 import { FinancialCommissionTab } from './FinancialCommissionTab';
+import { ContractsTab } from './ContractsTab';
 
 interface AdminPanelProps {
   settings: CommunitySettings;
@@ -77,6 +80,7 @@ type AdminTab =
   | 'prereg'
   | 'moderation'
   | 'events'
+  | 'contracts'
   | 'asaas'
   | 'financial'
   | 'categories'
@@ -417,7 +421,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setEditingMemberId(member.id);
     setMemberForm({
       name: member.name || '',
-      whatsapp: member.whatsapp || '',
+      whatsapp: member.whatsapp ? maskPhoneBR(member.whatsapp) : '',
       brandName: brand?.brandName || member.brandName || '',
       categoryId: brand?.categoryId || categories[0]?.id || '',
       servicesSummary: brand?.servicesSummary || '',
@@ -892,6 +896,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     { id: 'prereg', label: 'Pré-cadastros & Indicações', icon: UserPlus, badge: pendingPreRegsCount },
     { id: 'moderation', label: 'Vitrine do Dia (24h)', icon: Sparkles, badge: dailyPosts.length },
     { id: 'events', label: 'Eventos & Interessadas', icon: Calendar, badge: eventInterests.length },
+    { id: 'contracts', label: 'Contratos', icon: FileSignature },
     { id: 'asaas', label: 'Assinaturas & Asaas', icon: CreditCard },
     { id: 'financial', label: 'Financeiro & Comissões', icon: Wallet, badge: payments.length },
     { id: 'categories', label: 'Áreas de Atuação', icon: Tags, badge: categories.length },
@@ -1851,6 +1856,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               setSettingsForm(merged);
               onSettingsUpdated(merged);
             }}
+            onNotify={(type, text) => {
+              if (type === 'success') toast.success(text);
+              else toast.error(text);
+            }}
+          />
+        )}
+
+        {/* ==================== TAB 5C: CONTRATOS ==================== */}
+        {activeTab === 'contracts' && (
+          <ContractsTab
+            theme={theme}
+            settings={settingsForm}
+            members={members}
+            brands={brands}
+            preRegs={preRegs}
             onNotify={(type, text) => {
               if (type === 'success') toast.success(text);
               else toast.error(text);
@@ -3224,11 +3244,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <label className="block text-xs font-bold mb-1">WhatsApp com DDD *</label>
                 <input
                   type="tel"
+                  inputMode="numeric"
+                  maxLength={15}
                   required
                   value={memberForm.whatsapp}
-                  onChange={(e) => setMemberForm({ ...memberForm, whatsapp: e.target.value })}
+                  onChange={(e) =>
+                    setMemberForm({ ...memberForm, whatsapp: maskPhoneBR(e.target.value) })
+                  }
                   placeholder="(11) 99999-9999"
-                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono"
                   style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
                 />
               </div>

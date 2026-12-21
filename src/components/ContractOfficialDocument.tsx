@@ -365,7 +365,7 @@ export const ContractOfficialDocument: React.FC<ContractOfficialDocumentProps> =
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-10 pt-4">
             {/* Contratada (sem logo, limpo e formal) */}
             <div className="flex flex-col items-center text-center">
-              <div className="h-14 flex items-center justify-center w-full border-b border-dashed border-slate-300 pb-3">
+              <div className="h-16 flex items-center justify-center w-full border-b border-dashed border-slate-300 pb-2">
                 <span
                   className="text-sm sm:text-[15px] font-bold uppercase tracking-wide text-slate-800 select-none"
                   style={{ fontFamily: "'Roboto', sans-serif" }}
@@ -382,10 +382,16 @@ export const ContractOfficialDocument: React.FC<ContractOfficialDocumentProps> =
               </p>
             </div>
 
-            {/* Contratante (fonte serifada itálica formal) */}
+            {/* Contratante (assinatura manuscrita desenhada ou texto serifado itálico) */}
             <div className="flex flex-col items-center text-center">
-              <div className="h-14 flex items-center justify-center w-full border-b border-slate-300 pb-3">
-                {isSigned && contract.signedName ? (
+              <div className="h-16 flex items-center justify-center w-full border-b border-slate-300 pb-2">
+                {isSigned && contract.signatureImage ? (
+                  <img
+                    src={contract.signatureImage}
+                    alt={`Assinatura de ${contract.signedName || contract.clientName}`}
+                    className="max-h-14 max-w-[260px] w-auto object-contain select-none"
+                  />
+                ) : isSigned && contract.signedName ? (
                   <span className="font-serif italic text-xl sm:text-2xl tracking-wide uppercase text-slate-900 select-none">
                     {contract.signedName}
                   </span>
@@ -396,8 +402,8 @@ export const ContractOfficialDocument: React.FC<ContractOfficialDocumentProps> =
                 )}
               </div>
               <p className="text-xs text-slate-500 mt-2.5">
-                {isSigned && contract.signedName
-                  ? `Assinado Eletronicamente por ${contract.signedName}`
+                {isSigned && (contract.signedName || contract.clientName)
+                  ? `Assinado Eletronicamente por ${contract.signedName || contract.clientName}`
                   : `Contratante${contract.clientName ? ` · ${contract.clientName}` : ''}`}
               </p>
             </div>

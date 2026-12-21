@@ -233,6 +233,8 @@ interface ContractRecord {
   activationInstructions: string;
   clausesText: string;
   signedName?: string;
+  signatureImage?: string;
+  signatureMode?: 'drawn' | 'typed';
   acceptedTerms?: boolean;
   signatureReceipt?: ContractSignatureReceipt;
   memberId?: string;
@@ -2743,7 +2745,18 @@ export function createApiApp(): Express {
       const clientWhatsapp = cleanString(body.clientWhatsapp || existing.clientWhatsapp, 30);
       const clientAddress = cleanString(body.clientAddress || existing.clientAddress, 240);
       const signedName = cleanString(body.signedName || clientName, 140);
+      const rawSignatureImage = typeof body.signatureImage === 'string' ? body.signatureImage.trim() : '';
+      const signatureMode: 'drawn' | 'typed' = rawSignatureImage ? 'drawn' : 'typed';
       const acceptedTerms = body.acceptedTerms === true;
+
+      if (rawSignatureImage) {
+        const validDataUrl = /^data:image\/(png|webp);base64,[A-Za-z0-9+/=]+$/.test(rawSignatureImage);
+        if (!validDataUrl || rawSignatureImage.length > 180000) {
+          return res.status(400).json({
+            error: 'Imagem de assinatura inválida ou muito grande. Tente assinar novamente.',
+          });
+        }
+      }
 
       if (!clientName || clientName.length < 3) {
         return res.status(400).json({ error: 'Informe seu nome completo ou razão social.' });
@@ -2768,13 +2781,16 @@ export function createApiApp(): Express {
         return res.status(400).json({ error: 'Marque a caixa declarando que leu e aceita todas as cláusulas.' });
       }
       if (!signedName || signedName.length < 3) {
-        return res.status(400).json({ error: 'Digite seu nome completo para concluir a assinatura eletrônica.' });
+        return res.status(400).json({ error: 'Informe seu nome completo para concluir a assinatura eletrônica.' });
       }
 
       const now = Date.now();
       const signedAtBr = formatBrasiliaTimestamp(now);
       const ipAddress = extractClientIp(req);
       const userAgent = cleanString(String(req.headers['user-agent'] || ''), 240);
+      const signatureImageSha256 = rawSignatureImage
+        ? crypto.createHash('sha256').update(rawSignatureImage).digest('hex').toUpperCase()
+        : undefined;
 
       const canonicalPayload = JSON.stringify({
         id: existing.id,
@@ -2798,6 +2814,8 @@ export function createApiApp(): Express {
         firstDueDateBr: existing.firstDueDateBr,
         clausesText: existing.clausesText,
         signedName,
+        signatureMode,
+        signatureImageSha256,
         signedAt: now,
         ipAddress,
       });
@@ -2826,6 +2844,8 @@ export function createApiApp(): Express {
         clientWhatsapp,
         clientAddress,
         signedName,
+        signatureImage: rawSignatureImage || undefined,
+        signatureMode,
         acceptedTerms: true,
         signatureReceipt,
         asaasSyncStatus: existing.asaasSyncStatus === 'sincronizado' ? 'sincronizado' : 'pronto',

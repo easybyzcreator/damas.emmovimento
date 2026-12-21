@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Loader2,
@@ -7,6 +7,8 @@ import {
   AlertTriangle,
   ShieldCheck,
   FileText,
+  Type,
+  RotateCcw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ContractRecord } from '../types';
@@ -42,6 +44,47 @@ function maskPhoneInput(raw: string): string {
   return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
 }
 
+function trimAndExportCanvas(canvas: HTMLCanvasElement): string {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  const { width, height } = canvas;
+  const imgData = ctx.getImageData(0, 0, width, height);
+  const { data } = imgData;
+
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const alpha = data[(y * width + x) * 4 + 3];
+      if (alpha > 10) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  if (maxX < minX || maxY < minY) return '';
+
+  const pad = 16;
+  const cropX = Math.max(0, minX - pad);
+  const cropY = Math.max(0, minY - pad);
+  const cropW = Math.min(width - cropX, maxX - minX + 1 + pad * 2);
+  const cropH = Math.min(height - cropY, maxY - minY + 1 + pad * 2);
+
+  const out = document.createElement('canvas');
+  out.width = Math.max(1, cropW);
+  out.height = Math.max(1, cropH);
+  const outCtx = out.getContext('2d');
+  if (!outCtx) return '';
+  outCtx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+  return out.toDataURL('image/png');
+}
+
 export const PublicContractPage: React.FC<PublicContractPageProps> = ({ slug }) => {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -58,8 +101,16 @@ export const PublicContractPage: React.FC<PublicContractPageProps> = ({ slug }) 
   const [clientWhatsapp, setClientWhatsapp] = useState('');
   const [clientAddress, setClientAddress] = useState('');
   const [signedName, setSignedName] = useState('');
+  const [signatureMode, setSignatureMode] = useState<'draw' | 'typed'>('draw');
+  const [hasDrawnSignature, setHasDrawnSignature] = useState(false);
+  const [drawnSignatureDataUrl, setDrawnSignatureDataUrl] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  // Canvas drawing refs
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const isDrawingRef = useRef(false);
+  const lastPointRef = useRef<{ x: number; y: number } | null>(null);
 
   const lightDateTheme = useMemo(
     () =>
@@ -88,10 +139,10 @@ export const PublicContractPage: React.FC<PublicContractPageProps> = ({ slug }) 
 
         setClientName(c.clientName || '');
         setClientTradeName(c.clientTradeName || '');
-        setClientCpfCnpj(c.clientCpfCnpj || '');
+        setClientCpfCnpj(c.clientCpfCnpj ? maskCpfCnpj(c.clientCpfCnpj) : '');
         setClientBirthDate(c.clientBirthDate || '');
         setClientEmail(c.clientEmail || '');
-        setClientWhatsapp(c.clientWhatsapp || '');
+        setClientWhatsapp(c.clientWhatsapp ? maskPhoneInput(c.clientWhatsapp) : '');
         setClientAddress(c.clientAddress || '');
         setSignedName(c.signedName || c.clientName || '');
       } catch (err) {
@@ -110,6 +161,118 @@ export const PublicContractPage: React.FC<PublicContractPageProps> = ({ slug }) 
       active = false;
     };
   }, [slug]);
+
+  const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    return {
+      x: ((e.clientX - rect.left) * canvas.width) / rect.width,
+      y: ((e.clientY - rect.top) * canvas.height) / rect.height,
+    };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    const pt = getCanvasPoint(e);
+    if (!canvas || !ctx || !pt) return;
+
+    e.preventDefault();
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore if unsupported
+    }
+
+    isDrawingRef.current = true;
+    lastPointRef.current = pt;
+
+    ctx.strokeStyle = '#0f172a';
+    ctx.fillStyle = '#0f172a';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Draw initial dot so short taps/dots register
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!hasDrawnSignature) setHasDrawnSignature(true);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isDrawingRef.current) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    const pt = getCanvasPoint(e);
+    const prev = lastPointRef.current;
+    if (!canvas || !ctx || !pt || !prev) return;
+
+    e.preventDefault();
+    const midX = (prev.x + pt.x) / 2;
+    const midY = (prev.y + pt.y) / 2;
+
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    ctx.beginPath();
+    ctx.moveTo(prev.x, prev.y);
+    ctx.quadraticCurveTo(prev.x, prev.y, midX, midY);
+    ctx.lineTo(pt.x, pt.y);
+    ctx.stroke();
+
+    lastPointRef.current = pt;
+  };
+
+  const finishStroke = useCallback(() => {
+    if (!isDrawingRef.current) return;
+    isDrawingRef.current = false;
+    lastPointRef.current = null;
+    const canvas = canvasRef.current;
+    if (canvas) {
+      const dataUrl = trimAndExportCanvas(canvas);
+      setDrawnSignatureDataUrl(dataUrl);
+      setHasDrawnSignature(Boolean(dataUrl));
+    }
+  }, []);
+
+  const clearDrawnSignature = useCallback(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (canvas && ctx) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    setHasDrawnSignature(false);
+    setDrawnSignatureDataUrl('');
+  }, []);
+
+  // Re-paint saved drawing if user switches to typed mode and back to draw mode
+  useEffect(() => {
+    if (signatureMode !== 'draw' || !drawnSignatureDataUrl) return;
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const img = new Image();
+    img.onload = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const scale = Math.min(
+        (canvas.width - 32) / img.width,
+        (canvas.height - 32) / img.height,
+        1
+      );
+      const drawW = img.width * scale;
+      const drawH = img.height * scale;
+      const dx = (canvas.width - drawW) / 2;
+      const dy = (canvas.height - drawH) / 2;
+      ctx.drawImage(img, dx, dy, drawW, drawH);
+    };
+    img.src = drawnSignatureDataUrl;
+  }, [signatureMode, drawnSignatureDataUrl]);
 
   const livePreviewContract: ContractRecord | null = useMemo(() => {
     if (!contract) return null;
@@ -164,12 +327,31 @@ export const PublicContractPage: React.FC<PublicContractPageProps> = ({ slug }) 
       toast.error('Informe seu endereço completo com CEP.');
       return;
     }
+
+    let finalSignatureImage: string | undefined;
+    let finalSignedName = clientName.trim();
+
+    if (signatureMode === 'draw') {
+      const exported =
+        drawnSignatureDataUrl || (canvasRef.current ? trimAndExportCanvas(canvasRef.current) : '');
+      if (!exported) {
+        toast.error(
+          'Desenhe sua assinatura no campo abaixo com o dedo ou clique em "Usar texto pronto".'
+        );
+        return;
+      }
+      finalSignatureImage = exported;
+      finalSignedName = (signedName.trim().length >= 3 ? signedName.trim() : clientName.trim());
+    } else {
+      if (signedName.trim().length < 3) {
+        toast.error('Digite seu nome completo no campo de assinatura eletrônica.');
+        return;
+      }
+      finalSignedName = signedName.trim();
+    }
+
     if (!acceptedTerms) {
       toast.error('Confirme que leu e concorda com todas as cláusulas do contrato.');
-      return;
-    }
-    if (signedName.trim().length < 3) {
-      toast.error('Digite seu nome completo no campo de assinatura eletrônica.');
       return;
     }
 
@@ -183,7 +365,8 @@ export const PublicContractPage: React.FC<PublicContractPageProps> = ({ slug }) 
         clientEmail: clientEmail.trim(),
         clientWhatsapp: clientWhatsapp.trim(),
         clientAddress: clientAddress.trim(),
-        signedName: signedName.trim(),
+        signedName: finalSignedName,
+        signatureImage: finalSignatureImage || '',
         acceptedTerms: true,
       });
       setContract(res.contract as ContractRecord);
@@ -413,28 +596,93 @@ export const PublicContractPage: React.FC<PublicContractPageProps> = ({ slug }) 
 
             {/* Electronic Signature Area */}
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5 space-y-4">
-              <div className="space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="block text-xs font-bold text-slate-800">
-                  Assinatura Eletrônica (digite seu nome completo) *
+                  {signatureMode === 'draw'
+                    ? 'Assinatura Eletrônica (assine com o dedo ou mouse) *'
+                    : 'Assinatura Eletrônica (texto pré-pronto) *'}
                 </label>
-                <input
-                  type="text"
-                  required
-                  value={signedName}
-                  onChange={(e) => setSignedName(e.target.value)}
-                  placeholder="Digite seu nome completo exatamente como deseja assinar"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 outline-none focus:border-emerald-500"
-                />
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSignatureMode((prev) => (prev === 'draw' ? 'typed' : 'draw'))
+                  }
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-emerald-700 underline underline-offset-2 cursor-pointer transition-colors"
+                >
+                  {signatureMode === 'draw' ? (
+                    <>
+                      <Type size={12} />
+                      <span>Usar texto pronto</span>
+                    </>
+                  ) : (
+                    <>
+                      <PenTool size={12} />
+                      <span>Assinar com o dedo</span>
+                    </>
+                  )}
+                </button>
               </div>
 
-              {signedName.trim().length > 0 && (
-                <div className="rounded-xl bg-white border border-dashed border-slate-300 p-4 text-center">
-                  <p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1.5">
-                    Prévia da sua assinatura
-                  </p>
-                  <p className="font-serif italic text-xl sm:text-2xl tracking-wide uppercase text-slate-900">
-                    {signedName}
-                  </p>
+              {signatureMode === 'draw' ? (
+                <div className="relative rounded-xl bg-white border border-dashed border-slate-300 overflow-hidden select-none">
+                  <canvas
+                    ref={canvasRef}
+                    width={760}
+                    height={220}
+                    onPointerDown={handlePointerDown}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={finishStroke}
+                    onPointerCancel={finishStroke}
+                    onPointerLeave={finishStroke}
+                    className="w-full h-40 sm:h-44 block cursor-crosshair touch-none"
+                    style={{ touchAction: 'none' }}
+                  />
+
+                  {/* Subtle guide line */}
+                  <div className="pointer-events-none absolute left-6 right-6 bottom-7 border-b border-slate-200" />
+
+                  {!hasDrawnSignature && (
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 text-slate-400">
+                      <PenTool size={18} className="opacity-60" />
+                      <span className="text-xs font-medium">
+                        Assine aqui com o dedo ou mouse
+                      </span>
+                    </div>
+                  )}
+
+                  {hasDrawnSignature && (
+                    <button
+                      type="button"
+                      onClick={clearDrawnSignature}
+                      className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 cursor-pointer transition-colors"
+                    >
+                      <RotateCcw size={11} />
+                      <span>Limpar</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <input
+                    type="text"
+                    required
+                    value={signedName}
+                    onChange={(e) => setSignedName(e.target.value)}
+                    placeholder="Digite seu nome completo exatamente como deseja assinar"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 outline-none focus:border-emerald-500"
+                  />
+
+                  {signedName.trim().length > 0 && (
+                    <div className="rounded-xl bg-white border border-dashed border-slate-300 p-4 text-center">
+                      <p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1.5">
+                        Prévia da sua assinatura
+                      </p>
+                      <p className="font-serif italic text-xl sm:text-2xl tracking-wide uppercase text-slate-900">
+                        {signedName}
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 

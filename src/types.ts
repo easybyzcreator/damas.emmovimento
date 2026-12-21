@@ -312,6 +312,8 @@ export interface ContractRecord {
   clausesText: string;
   // Assinatura eletrônica
   signedName?: string;
+  signatureImage?: string;
+  signatureMode?: 'drawn' | 'typed';
   acceptedTerms?: boolean;
   signatureReceipt?: ContractSignatureReceipt;
   // Preparação Asaas (Fase 2)

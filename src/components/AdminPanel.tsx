@@ -30,6 +30,7 @@ import {
   X,
   Wallet,
   FileSignature,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'sonner';
@@ -67,6 +68,8 @@ import { BrazilianDatePicker } from './BrazilianDatePicker';
 import { LiveThemePreview } from './LiveThemePreview';
 import { FinancialCommissionTab } from './FinancialCommissionTab';
 import { ContractsTab } from './ContractsTab';
+import { exportAdminContactsExcel } from '../utils/excelExport';
+import { WhatsAppGroupNotifyModal } from './WhatsAppGroupNotifyModal';
 
 interface AdminPanelProps {
   settings: CommunitySettings;
@@ -205,6 +208,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [memberForm, setMemberForm] = useState({
     name: '',
     whatsapp: '',
+    email: '',
+    address: '',
     brandName: '',
     categoryId: '',
     servicesSummary: '',
@@ -242,6 +247,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [savingEvent, setSavingEvent] = useState(false);
   const [uploadingEventImg, setUploadingEventImg] = useState(false);
   const [selectedInterestEventId, setSelectedInterestEventId] = useState<string>('all');
+  const [lastSavedEventForNotify, setLastSavedEventForNotify] = useState<Partial<CommunityEvent> | null>(null);
+  const [waNotifyModal, setWaNotifyModal] = useState<{
+    open: boolean;
+    title: string;
+    subtitle: string;
+    defaultMessage: string;
+  }>({ open: false, title: '', subtitle: '', defaultMessage: '' });
 
   // Category / Area form
   const [newCategoryTitle, setNewCategoryTitle] = useState('');
@@ -402,6 +414,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setMemberForm({
       name: '',
       whatsapp: '',
+      email: '',
+      address: '',
       brandName: '',
       categoryId: categories[0]?.id || '',
       servicesSummary: '',
@@ -428,6 +442,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     setMemberForm({
       name: member.name || '',
       whatsapp: member.whatsapp ? maskPhoneBR(member.whatsapp) : '',
+      email: member.email || '',
+      address: member.address || '',
       brandName: brand?.brandName || member.brandName || '',
       categoryId: brand?.categoryId || categories[0]?.id || '',
       servicesSummary: brand?.servicesSummary || '',
@@ -459,6 +475,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const payload = {
         name: memberForm.name.trim(),
         whatsapp: memberForm.whatsapp.trim(),
+        email: memberForm.email.trim(),
+        address: memberForm.address.trim(),
         brandName: memberForm.brandName.trim() || memberForm.name.trim(),
         categoryId: memberForm.categoryId,
         servicesSummary: memberForm.servicesSummary.trim(),
@@ -491,6 +509,39 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     } finally {
       setSavingMember(false);
     }
+  };
+
+  const handleExportAdminExcel = () => {
+    const count = exportAdminContactsExcel(members, brands);
+    if (count === 0) {
+      toast.error('Ainda não há cadastros para exportar.');
+      return;
+    }
+    toast.success(`Planilha Excel baixada com ${count} ${count === 1 ? 'contato' : 'contatos'}!`);
+  };
+
+  const openEventWhatsAppNotify = (ev: Partial<CommunityEvent>) => {
+    const clubUrl =
+      typeof window !== 'undefined' ? `${window.location.origin}/clube` : '/clube';
+    const lines = [
+      `✨ *NOVO EVENTO NO CLUBE ${(settings.brandName || 'DAMAS EM MOVIMENTO').toUpperCase()}!* ✨`,
+      '',
+      `📌 *${ev.title || 'Novo Evento'}*`,
+      ev.dateBr ? `📅 Data: ${ev.dateBr}${ev.timeBr ? ` às ${ev.timeBr}` : ''}` : '',
+      ev.location ? `📍 Local: ${ev.location}` : '',
+      ev.priceInfo ? `💛 Investimento: ${ev.priceInfo}` : '',
+      ev.description ? `\n${ev.description.trim()}` : '',
+      '',
+      `👉 Acesse o Clube para ver os detalhes e confirmar sua participação:`,
+      clubUrl,
+    ].filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''));
+
+    setWaNotifyModal({
+      open: true,
+      title: 'Avisar Evento no Grupo do WhatsApp',
+      subtitle: 'Edite o texto livremente se quiser personalizar antes de enviar para o grupo.',
+      defaultMessage: lines.join('\n'),
+    });
   };
 
   const handleDeleteMember = async (member: MemberRecord) => {
@@ -567,6 +618,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         await api.adminCreateEvent(payload);
         toast.success('Evento publicado no Clube das Membras!');
       }
+      setLastSavedEventForNotify(payload);
       setEditingEventId(null);
       setEventForm({
         title: '',
@@ -1049,15 +1101,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 />
               </div>
 
-              <button
-                type="button"
-                onClick={openNewMemberModal}
-                className="px-5 py-3 rounded-2xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md cursor-pointer"
-                style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
-              >
-                <Plus size={16} />
-                <span>Cadastrar Nova Membra</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleExportAdminExcel}
+                  className="px-5 py-3 rounded-2xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md cursor-pointer transition-opacity hover:opacity-95 border-2 border-emerald-400/60"
+                  style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                >
+                  <FileSpreadsheet size={16} />
+                  <span>Baixar Excel</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={openNewMemberModal}
+                  className="px-5 py-3 rounded-2xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                  style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                >
+                  <Plus size={16} />
+                  <span>Cadastrar Nova Membra</span>
+                </button>
+              </div>
             </div>
 
             {filteredMembers.length === 0 ? (
@@ -1614,9 +1678,41 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 </div>
               </form>
 
+              {lastSavedEventForNotify && (
+                <div className="rounded-3xl border-2 border-emerald-400/70 bg-emerald-500/15 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                      Evento pronto para divulgação!
+                    </p>
+                    <p className="text-sm font-serif font-bold">
+                      {lastSavedEventForNotify.title}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEventWhatsAppNotify(lastSavedEventForNotify)}
+                      className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-md cursor-pointer transition-opacity hover:opacity-95"
+                      style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                    >
+                      <MessageCircle size={15} />
+                      <span>Avisar no Grupo do Whats</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLastSavedEventForNotify(null)}
+                      aria-label="Fechar aviso"
+                      className="p-2 rounded-xl border cursor-pointer opacity-75 hover:opacity-100"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="space-y-3">
                 {events.map((ev) => (
-                  <div key={ev.id} className="glass rounded-2xl p-4 flex items-center justify-between gap-3">
+                  <div key={ev.id} className="glass rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="min-w-0">
                       <span className="text-[11px] font-bold" style={{ color: theme.primary }}>
                         {ev.dateBr} {ev.timeBr ? `às ${ev.timeBr}` : ''} · {ev.active ? 'Ativo' : 'Oculto'}
@@ -1625,6 +1721,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <p className="text-xs opacity-75 truncate">{ev.location}</p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEventWhatsAppNotify(ev)}
+                        className="px-3 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm cursor-pointer transition-opacity hover:opacity-95"
+                        style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                      >
+                        <MessageCircle size={13} />
+                        <span>Avisar no Grupo</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -2682,6 +2787,23 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
                     />
                   </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold mb-1">
+                      Link do Grupo do WhatsApp (usado nos avisos do Clube e Eventos)
+                    </label>
+                    <input
+                      type="url"
+                      value={settingsForm.whatsappGroupUrl || ''}
+                      onChange={(e) =>
+                        setSettingsForm({ ...settingsForm, whatsappGroupUrl: e.target.value })
+                      }
+                      placeholder="https://chat.whatsapp.com/..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                    />
+                    <p className="text-[11px] opacity-75 mt-1">
+                      Cole aqui o link de convite do grupo oficial. Ele aparece automaticamente no botão de aviso no Clube e na aba Eventos.
+                    </p>
+                  </div>
                 </div>
               </div>
 
@@ -3269,6 +3391,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
+                <label className="block text-xs font-bold mb-1">E-mail (para planilha e contratos)</label>
+                <input
+                  type="email"
+                  value={memberForm.email}
+                  onChange={(e) => setMemberForm({ ...memberForm, email: e.target.value })}
+                  placeholder="contato@empresa.com"
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1">Endereço completo (privado — só Admin)</label>
+                <input
+                  type="text"
+                  value={memberForm.address}
+                  onChange={(e) => setMemberForm({ ...memberForm, address: e.target.value })}
+                  placeholder="Rua, número, bairro, CEP"
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
                 <label className="block text-xs font-bold mb-1">Nome da Marca / Negócio</label>
                 <input
                   type="text"
@@ -3679,6 +3826,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </form>
         </div>
       )}
+
+      {/* Modal de Aviso Editável para Grupo do WhatsApp */}
+      <WhatsAppGroupNotifyModal
+        open={waNotifyModal.open}
+        onClose={() => setWaNotifyModal((prev) => ({ ...prev, open: false }))}
+        title={waNotifyModal.title}
+        subtitle={waNotifyModal.subtitle}
+        defaultMessage={waNotifyModal.defaultMessage}
+        whatsappGroupUrl={settingsForm.whatsappGroupUrl || settings.whatsappGroupUrl}
+        isAdminView={true}
+      />
     </div>
   );
 };

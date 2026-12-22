@@ -59,6 +59,8 @@ interface MemberRecord {
   name: string;
   whatsapp: string;
   whatsappNormalized: string;
+  email?: string;
+  address?: string;
   accessCode: string;
   status: MemberStatus;
   subscriptionStatus: SubscriptionStatus;
@@ -1473,6 +1475,28 @@ export function createApiApp(): Express {
         getDocs(collection(db, 'categorias')),
       ]);
 
+      const contractsByMemberId = new Map<string, Partial<ContractRecord>>();
+      const contractsByWhatsapp = new Map<string, Partial<ContractRecord>>();
+      for (const d of interestsSnap.docs) {
+        if (!d.id.startsWith(CONTRACT_DOC_PREFIX) || d.id === CONTRACT_TEMPLATE_DOC_ID) continue;
+        const ctr = d.data() as Partial<ContractRecord>;
+        if (!ctr) continue;
+        const ts = Number(ctr.updatedAt || ctr.createdAt || 0);
+        if (ctr.memberId) {
+          const prev = contractsByMemberId.get(ctr.memberId);
+          if (!prev || ts >= Number(prev.updatedAt || prev.createdAt || 0)) {
+            contractsByMemberId.set(ctr.memberId, ctr);
+          }
+        }
+        const wNorm = normalizePhoneBR(ctr.clientWhatsapp || '');
+        if (wNorm.length >= 10) {
+          const prev = contractsByWhatsapp.get(wNorm);
+          if (!prev || ts >= Number(prev.updatedAt || prev.createdAt || 0)) {
+            contractsByWhatsapp.set(wNorm, ctr);
+          }
+        }
+      }
+
       const allPayments: FinancialPayment[] = [];
       const members: MemberRecord[] = membersSnap.docs
         .map((d) => {
@@ -1497,7 +1521,17 @@ export function createApiApp(): Express {
               }
             }
           }
-          return { id: d.id, ...rest };
+          const linkedContract =
+            contractsByMemberId.get(d.id) ||
+            contractsByWhatsapp.get(normalizePhoneBR(rest.whatsapp || ''));
+          const resolvedEmail = rest.email || linkedContract?.clientEmail || '';
+          const resolvedAddress = rest.address || linkedContract?.clientAddress || '';
+          return {
+            id: d.id,
+            ...rest,
+            email: resolvedEmail || undefined,
+            address: resolvedAddress || undefined,
+          };
         })
         .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
 
@@ -1550,6 +1584,8 @@ export function createApiApp(): Express {
       const name = cleanString(req.body?.name, 100);
       const whatsapp = cleanString(req.body?.whatsapp, 30);
       const whatsappNormalized = normalizePhoneBR(whatsapp);
+      const email = cleanString(req.body?.email, 160);
+      const address = cleanString(req.body?.address, 240);
       const brandName = cleanString(req.body?.brandName, 100) || name;
       const categoryId = cleanString(req.body?.categoryId, 80);
       const bio = cleanString(req.body?.bio, 1200);
@@ -1604,6 +1640,8 @@ export function createApiApp(): Express {
         name,
         whatsapp,
         whatsappNormalized,
+        email: email || undefined,
+        address: address || undefined,
         accessCode,
         status,
         subscriptionStatus,
@@ -1703,12 +1741,20 @@ export function createApiApp(): Express {
           : current.asaasInvoiceUrl || '';
       const nextNotes =
         req.body?.notes !== undefined ? cleanString(req.body.notes, 500) : current.notes || '';
+      const nextEmail =
+        req.body?.email !== undefined ? cleanString(req.body.email, 160) : current.email || '';
+      const nextAddress =
+        req.body?.address !== undefined
+          ? cleanString(req.body.address, 240)
+          : current.address || '';
 
       const updatedMember: MemberRecord = {
         ...current,
         name: nextName,
         whatsapp: nextWhatsapp,
         whatsappNormalized: nextWhatsappNorm,
+        email: nextEmail || undefined,
+        address: nextAddress || undefined,
         accessCode: nextCode,
         status: nextStatus,
         subscriptionStatus: nextSubStatus,
@@ -2472,6 +2518,7 @@ export function createApiApp(): Express {
         pageThemes: cleanedPageThemes,
         adminWhatsapp: cleanString(body.adminWhatsapp, 30),
         instagramUrl: cleanString(body.instagramUrl, 160),
+        whatsappGroupUrl: sanitizeExternalUrl(cleanString(body.whatsappGroupUrl, 300)),
         introEnabled: Boolean(body.introEnabled),
         introTitle: cleanString(body.introTitle, 120),
         introSubtitle: cleanString(body.introSubtitle, 120),
@@ -2854,10 +2901,11 @@ export function createApiApp(): Express {
 
       await setDoc(doc(db, 'eventos_interesses', foundDoc.id), updated);
 
-      // Keep linked member's email synced when present (ready for Asaas Phase 2)
+      // Keep linked member's email & address synced when present (ready for Asaas Phase 2 & Excel export)
       if (existing.memberId) {
         await updateDoc(doc(db, 'membros', existing.memberId), {
           email: clientEmail,
+          address: clientAddress,
           updatedAt: now,
         }).catch(() => undefined);
       }

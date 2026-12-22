@@ -44,6 +44,7 @@ export interface CommunitySettings {
   pageThemes?: Partial<Record<AppRoute, PageThemeOverride>>;
   adminWhatsapp?: string;
   instagramUrl?: string;
+  whatsappGroupUrl?: string;
   // Site institucional editable fields
   siteHeroBadge?: string;
   siteHeroTitle?: string;
@@ -160,6 +161,7 @@ export interface MemberRecord {
   whatsapp: string;
   whatsappNormalized: string;
   email?: string;
+  address?: string;
   accessCode: string; // 6-char/digit PIN managed by admin
   status: MemberStatus;
   subscriptionStatus: SubscriptionStatus;

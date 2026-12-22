@@ -26,6 +26,7 @@ import {
   Instagram,
   Globe,
   Tag,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -52,6 +53,8 @@ import {
   sanitizeExternalUrl,
 } from '../utils/brDate';
 import { PreRegisterModal } from './PreRegisterModal';
+import { exportClubContactsExcel } from '../utils/excelExport';
+import { WhatsAppGroupNotifyModal } from './WhatsAppGroupNotifyModal';
 
 const SERVICE_MODE_LABELS: Record<string, string> = {
   presencial: 'Presencial',
@@ -298,9 +301,12 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
   const [savingBrand, setSavingBrand] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
 
-  // Referral modal
+  // Referral & WhatsApp Group Notify modals
   const [referralOpen, setReferralOpen] = useState(false);
   const [togglingEventId, setTogglingEventId] = useState<string | null>(null);
+  const [justPublishedPost, setJustPublishedPost] = useState(false);
+  const [waNotifyOpen, setWaNotifyOpen] = useState(false);
+  const [waNotifyDefaultMsg, setWaNotifyDefaultMsg] = useState('');
 
   const loadClubFeed = useCallback(async () => {
     setLoadingFeed(true);
@@ -426,6 +432,38 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
     }
   };
 
+  const openClubWhatsAppNotify = (overrideText?: string) => {
+    const clubUrl =
+      typeof window !== 'undefined' ? `${window.location.origin}/clube` : '/clube';
+    const brandLabel = myBrand?.brandName || session?.name || 'minha marca';
+    const snippetSource = (overrideText ?? myDailyPost?.text ?? postText ?? '').trim();
+    const snippet =
+      snippetSource.length > 160 ? `${snippetSource.slice(0, 157)}...` : snippetSource;
+
+    const lines = [
+      `✨ Oi meninas! Acabei de postar novidades da *${brandLabel}* lá no Clube *${settings.brandName || 'Damas em movimento'}*!`,
+      snippet ? `\n💬 ${snippet}` : '',
+      `\n👉 Confira lá na Vitrine do Dia:`,
+      clubUrl,
+    ].filter(Boolean);
+
+    setWaNotifyDefaultMsg(lines.join('\n'));
+    setWaNotifyOpen(true);
+  };
+
+  const handleExportClubExcel = () => {
+    const listToExport =
+      dirSearch.trim() || dirCatId !== 'all' ? filteredDirectory : directoryBrands;
+    const count = exportClubContactsExcel(listToExport);
+    if (count === 0) {
+      toast.error('Nenhum contato encontrado para exportar.');
+      return;
+    }
+    toast.success(
+      `Planilha Excel baixada com ${count} ${count === 1 ? 'contato comercial' : 'contatos comerciais'}!`
+    );
+  };
+
   const handlePublishDailyPost = async (e: React.FormEvent) => {
     e.preventDefault();
     if (postImages.length === 0 && !postText.trim()) {
@@ -437,6 +475,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
       await api.clubSaveDailyPost(postText.trim(), postImages, postLinkUrl.trim());
       toast.success('Sua Vitrine do Dia está no ar por 24 horas!');
       setComposerOpen(false);
+      setJustPublishedPost(true);
       await loadClubFeed();
     } catch (err: any) {
       toast.error(err?.message || 'Erro ao publicar na Vitrine do Dia.');
@@ -885,7 +924,16 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openClubWhatsAppNotify()}
+                    className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-md transition-opacity hover:opacity-95 border-2 border-emerald-300/60"
+                    style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                  >
+                    <MessageCircle size={15} />
+                    <span>Avisar no Grupo do Whats</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setComposerOpen((v) => !v)}
@@ -897,6 +945,34 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                   </button>
                 </div>
               </div>
+
+              {justPublishedPost && !composerOpen && (
+                <div className="rounded-2xl border-2 border-emerald-400/70 bg-emerald-500/15 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="text-xs font-medium" style={{ color: theme.text }}>
+                    <strong>Novidade publicada!</strong> Avise agora no grupo do WhatsApp para todas verem sua Vitrine do Dia.
+                  </p>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openClubWhatsAppNotify()}
+                      className="px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm cursor-pointer"
+                      style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                    >
+                      <MessageCircle size={14} />
+                      <span>Avisar Agora</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setJustPublishedPost(false)}
+                      aria-label="Fechar"
+                      className="p-1.5 rounded-lg cursor-pointer opacity-70 hover:opacity-100"
+                      style={{ color: theme.text }}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <AnimatePresence>
                 {composerOpen && (
@@ -1115,13 +1191,25 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
               className="rounded-3xl border backdrop-blur-xl p-5 space-y-3.5"
               style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
             >
-              <div>
-                <h2 className="font-serif font-bold text-xl" style={{ color: theme.brandText }}>
-                  Quem está no grupo e o que faz
-                </h2>
-                <p className="text-xs mt-0.5" style={{ color: theme.textMuted }}>
-                  Busque por nome, marca, palavra-chave, cidade, produto ou serviço e acesse todos os contatos.
-                </p>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif font-bold text-xl" style={{ color: theme.brandText }}>
+                    Quem está no grupo e o que faz
+                  </h2>
+                  <p className="text-xs mt-0.5" style={{ color: theme.textMuted }}>
+                    Busque por nome, marca, palavra-chave, cidade, produto ou serviço e acesse todos os contatos.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleExportClubExcel}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md cursor-pointer transition-opacity hover:opacity-95 border-2 border-emerald-300/60 shrink-0"
+                  style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                >
+                  <FileSpreadsheet size={16} />
+                  <span>Baixar Excel</span>
+                </button>
               </div>
 
               <div
@@ -1934,6 +2022,17 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
         settings={settings}
         categories={categories}
         referrerName={session.name}
+      />
+
+      {/* Editable WhatsApp Group Notification Modal */}
+      <WhatsAppGroupNotifyModal
+        open={waNotifyOpen}
+        onClose={() => setWaNotifyOpen(false)}
+        title="Avisar Novidade no Grupo do WhatsApp"
+        subtitle="Personalize a mensagem como quiser antes de enviar no grupo da comunidade."
+        defaultMessage={waNotifyDefaultMsg}
+        whatsappGroupUrl={settings.whatsappGroupUrl}
+        isAdminView={false}
       />
     </div>
   );

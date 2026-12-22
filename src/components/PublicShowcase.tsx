@@ -11,8 +11,16 @@ import {
   ChevronDown,
   X,
   Tag,
+  Calendar,
+  Clock,
 } from 'lucide-react';
-import { AppRoute, BrandProfile, BusinessCategory, CommunitySettings } from '../types';
+import {
+  AppRoute,
+  BrandProfile,
+  BusinessCategory,
+  CommunityEvent,
+  CommunitySettings,
+} from '../types';
 import { getBrandTheme } from '../utils/brandTheme';
 import {
   buildInstagramUrl,
@@ -28,6 +36,7 @@ interface PublicShowcaseProps {
   settings: CommunitySettings;
   categories: BusinessCategory[];
   brands: BrandProfile[];
+  events?: CommunityEvent[];
   loading: boolean;
   onNavigate: (route: AppRoute) => void;
 }
@@ -42,6 +51,7 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
   settings,
   categories,
   brands,
+  events = [],
   loading,
   onNavigate,
 }) => {
@@ -51,8 +61,12 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const [selectedBrand, setSelectedBrand] = useState<BrandProfile | null>(null);
+  const [eventsModalOpen, setEventsModalOpen] = useState(false);
+  const [selectedEvent, setSelectedEvent] = useState<CommunityEvent | null>(null);
   const [preRegOpen, setPreRegOpen] = useState(false);
   const categoryMenuRef = useRef<HTMLDivElement>(null);
+
+  const activeEvents = useMemo(() => events.filter((e) => e.active !== false), [events]);
 
   useEffect(() => {
     if (!categoryMenuOpen) return;
@@ -283,6 +297,34 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
             </motion.div>
           )}
         </AnimatePresence>
+      </div>
+
+      {/* Top-Right Floating Próximos Eventos Button */}
+      <div className="fixed top-4 right-4 z-40">
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedEvent(null);
+            setEventsModalOpen(true);
+          }}
+          className="min-h-[40px] px-4 py-1.5 rounded-full border shadow-md flex items-center gap-2 text-[11px] font-black tracking-wide transition-all cursor-pointer active:scale-95 hover:brightness-110"
+          style={{
+            backgroundColor: theme.buttonBg,
+            borderColor: theme.buttonBg,
+            color: theme.buttonContrast,
+          }}
+        >
+          <Calendar size={14} strokeWidth={2.4} />
+          <span>Próximos Eventos</span>
+          {activeEvents.length > 0 && (
+            <span
+              className="px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none"
+              style={{ backgroundColor: 'rgba(0,0,0,0.2)', color: theme.buttonContrast }}
+            >
+              {activeEvents.length}
+            </span>
+          )}
+        </button>
       </div>
 
       {/* Discreet PWA Install Banner */}
@@ -740,6 +782,199 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
                     )}
                   </div>
                 </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Próximos Eventos Modal */}
+      <AnimatePresence>
+        {eventsModalOpen && (
+          <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 overflow-y-auto">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => {
+                setEventsModalOpen(false);
+                setSelectedEvent(null);
+              }}
+              className="fixed inset-0 bg-black/75 backdrop-blur-md"
+            />
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 14 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 14 }}
+              className="relative w-full max-w-lg rounded-3xl border shadow-2xl overflow-hidden my-auto max-h-[90vh] flex flex-col"
+              style={{
+                backgroundColor: theme.modalBg,
+                borderColor: theme.primaryBorder,
+                color: theme.text,
+              }}
+            >
+              <div
+                className="flex items-center justify-between gap-3 px-5 py-4 border-b shrink-0"
+                style={{ borderColor: theme.primaryBorder }}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Calendar size={18} style={{ color: '#25D366' }} />
+                  <h3 className="font-serif font-bold text-lg truncate" style={{ color: theme.brandText }}>
+                    {selectedEvent ? selectedEvent.title : 'Próximos Eventos'}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedEvent) {
+                      setSelectedEvent(null);
+                    } else {
+                      setEventsModalOpen(false);
+                    }
+                  }}
+                  aria-label="Fechar"
+                  className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer shrink-0"
+                  style={{ borderColor: theme.primaryBorderStrong, color: theme.text }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="p-5 overflow-y-auto space-y-4">
+                {selectedEvent ? (
+                  <div className="space-y-4">
+                    {selectedEvent.image && (
+                      <div className="w-full max-h-72 rounded-2xl overflow-hidden border bg-black/20" style={{ borderColor: theme.primaryBorder }}>
+                        <img
+                          src={selectedEvent.image}
+                          alt={selectedEvent.title}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold"
+                        style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                      >
+                        <Calendar size={13} />
+                        <span>{selectedEvent.dateBr}</span>
+                      </span>
+                      {selectedEvent.timeBr && (
+                        <span
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold border"
+                          style={{ borderColor: theme.primaryBorder, backgroundColor: theme.primaryTint08 }}
+                        >
+                          <Clock size={12} />
+                          <span>{selectedEvent.timeBr}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    {selectedEvent.location && (
+                      <p className="text-xs sm:text-sm flex items-center gap-1.5" style={{ color: theme.textMuted }}>
+                        <MapPin size={14} style={{ color: '#25D366' }} />
+                        <span>{selectedEvent.location}</span>
+                      </p>
+                    )}
+
+                    {(selectedEvent.priceInfo || selectedEvent.maxSpots) && (
+                      <div
+                        className="p-3 rounded-2xl border flex flex-wrap gap-4 text-xs"
+                        style={{ borderColor: theme.primaryBorder, backgroundColor: theme.primaryTint08 }}
+                      >
+                        {selectedEvent.priceInfo && (
+                          <span>
+                            <strong>Investimento:</strong> {selectedEvent.priceInfo}
+                          </span>
+                        )}
+                        {selectedEvent.maxSpots ? (
+                          <span>
+                            <strong>Vagas:</strong> {selectedEvent.maxSpots}
+                          </span>
+                        ) : null}
+                      </div>
+                    )}
+
+                    {selectedEvent.description && (
+                      <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: theme.text }}>
+                        {selectedEvent.description}
+                      </p>
+                    )}
+
+                    <div className="flex flex-col sm:flex-row gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedEvent(null)}
+                        className="px-4 py-3 rounded-full border text-xs font-bold cursor-pointer"
+                        style={{ borderColor: theme.primaryBorderStrong, color: theme.text }}
+                      >
+                        Voltar para lista
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedEvent(null);
+                          setEventsModalOpen(false);
+                          setPreRegOpen(true);
+                        }}
+                        className="flex-1 py-3 px-5 rounded-full text-xs font-extrabold uppercase tracking-wider shadow-md cursor-pointer"
+                        style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                      >
+                        Quero Participar da Comunidade
+                      </button>
+                    </div>
+                  </div>
+                ) : activeEvents.length === 0 ? (
+                  <div className="py-8 text-center space-y-2">
+                    <p className="font-serif font-bold text-base" style={{ color: theme.text }}>
+                      Nenhum evento agendado no momento.
+                    </p>
+                    <p className="text-xs" style={{ color: theme.textMuted }}>
+                      Em breve divulgaremos nossos próximos encontros, cafés de negócios e feiras!
+                    </p>
+                  </div>
+                ) : (
+                  activeEvents.map((ev) => (
+                    <div
+                      key={ev.id}
+                      onClick={() => setSelectedEvent(ev)}
+                      className="rounded-2xl border overflow-hidden cursor-pointer transition-transform hover:-translate-y-0.5 flex flex-col sm:flex-row"
+                      style={{ borderColor: theme.primaryBorder, backgroundColor: theme.cardBg }}
+                    >
+                      {ev.image && (
+                        <div className="sm:w-32 h-36 sm:h-auto shrink-0 overflow-hidden bg-black/20">
+                          <img src={ev.image} alt={ev.title} className="w-full h-full object-cover" />
+                        </div>
+                      )}
+                      <div className="p-4 flex-1 flex flex-col justify-between gap-2">
+                        <div className="space-y-1">
+                          <span className="text-[11px] font-extrabold" style={{ color: '#25D366' }}>
+                            {ev.dateBr} {ev.timeBr ? `· ${ev.timeBr}` : ''}
+                          </span>
+                          <h4 className="font-serif font-bold text-base leading-snug" style={{ color: theme.text }}>
+                            {ev.title}
+                          </h4>
+                          {ev.location && (
+                            <p className="text-[11px] flex items-center gap-1" style={{ color: theme.textMuted }}>
+                              <MapPin size={11} /> {ev.location}
+                            </p>
+                          )}
+                          {ev.description && (
+                            <p className="text-xs line-clamp-2" style={{ color: theme.textMuted }}>
+                              {ev.description}
+                            </p>
+                          )}
+                        </div>
+                        <span className="text-[11px] font-bold" style={{ color: '#25D366' }}>
+                          Ver detalhes completos →
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </motion.div>
           </div>

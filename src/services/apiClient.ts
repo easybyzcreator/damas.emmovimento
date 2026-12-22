@@ -88,6 +88,10 @@ export const api = {
       `/api/public/contracts/${encodeURIComponent(slug)}/sign`,
       { method: 'POST', body: JSON.stringify(data) }
     ),
+  publicSiteContent: () =>
+    requestJson<{ articles: any[]; ads: any[]; testimonials: any[] }>('/api/public/site-content', {
+      method: 'GET',
+    }),
 
   // Admin auth
   adminAuthStatus: () =>
@@ -296,6 +300,66 @@ export const api = {
   adminDeleteContract: (contractId: string) =>
     requestJson<{ ok: boolean }>(
       `/api/admin/contracts/${encodeURIComponent(contractId)}`,
+      { method: 'DELETE' },
+      'admin'
+    ),
+
+  // Admin Site Content (Blog/Matérias + Anúncios P/M/G + Depoimentos)
+  adminListSiteContent: () =>
+    requestJson<{ articles: any[]; ads: any[]; testimonials: any[] }>('/api/admin/site-content', {
+      method: 'GET',
+    }, 'admin'),
+  adminCreateSiteArticle: (data: Record<string, unknown>) =>
+    requestJson<{ article: any }>(
+      '/api/admin/site-articles',
+      { method: 'POST', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminUpdateSiteArticle: (articleId: string, data: Record<string, unknown>) =>
+    requestJson<{ article: any }>(
+      `/api/admin/site-articles/${encodeURIComponent(articleId)}`,
+      { method: 'PATCH', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminDeleteSiteArticle: (articleId: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/site-articles/${encodeURIComponent(articleId)}`,
+      { method: 'DELETE' },
+      'admin'
+    ),
+  adminCreateSiteAd: (data: Record<string, unknown>) =>
+    requestJson<{ ad: any }>(
+      '/api/admin/site-ads',
+      { method: 'POST', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminUpdateSiteAd: (adId: string, data: Record<string, unknown>) =>
+    requestJson<{ ad: any }>(
+      `/api/admin/site-ads/${encodeURIComponent(adId)}`,
+      { method: 'PATCH', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminDeleteSiteAd: (adId: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/site-ads/${encodeURIComponent(adId)}`,
+      { method: 'DELETE' },
+      'admin'
+    ),
+  adminCreateSiteTestimonial: (data: Record<string, unknown>) =>
+    requestJson<{ testimonial: any }>(
+      '/api/admin/site-testimonials',
+      { method: 'POST', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminUpdateSiteTestimonial: (testimonialId: string, data: Record<string, unknown>) =>
+    requestJson<{ testimonial: any }>(
+      `/api/admin/site-testimonials/${encodeURIComponent(testimonialId)}`,
+      { method: 'PATCH', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminDeleteSiteTestimonial: (testimonialId: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/site-testimonials/${encodeURIComponent(testimonialId)}`,
       { method: 'DELETE' },
       'admin'
     ),

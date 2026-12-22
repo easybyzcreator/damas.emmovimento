@@ -45,6 +45,11 @@ export interface CommunitySettings {
   adminWhatsapp?: string;
   instagramUrl?: string;
   whatsappGroupUrl?: string;
+  // Questionário dinâmico ("Quero fazer parte do grupo")
+  joinQuestionnaireWhatsapp?: string;
+  joinQuestionnaireTitle?: string;
+  joinQuestionnaireIntro?: string;
+  joinQuestionnaireQuestions?: QuestionnaireQuestion[];
   // Site institucional editable fields
   siteHeroBadge?: string;
   siteHeroTitle?: string;
@@ -55,6 +60,48 @@ export interface CommunitySettings {
   sitePillarsTitle?: string;
   siteCtaTitle?: string;
   siteCtaText?: string;
+  // Projeto Associado Damas (seção editável no /site)
+  associadoEnabled?: boolean;
+  associadoBadge?: string;
+  associadoTitle?: string;
+  associadoIntro?: string;
+  associadoSupplierTitle?: string;
+  associadoSupplierText?: string;
+  associadoMemberTitle?: string;
+  associadoMemberText?: string;
+  associadoCtaLabel?: string;
+  associadoCtaUrl?: string;
+  // Idealizadora (Jaque) + Parceiro Easy Byz + FAQ + Música Ambiente (editáveis no /site)
+  founderEnabled?: boolean;
+  founderKicker?: string;
+  founderName?: string;
+  founderRole?: string;
+  founderBio?: string;
+  founderQuote?: string;
+  founderImage?: string;
+  founderInstagram?: string;
+  founderWhatsapp?: string;
+  partnerEnabled?: boolean;
+  partnerLabel?: string;
+  partnerName?: string;
+  partnerText?: string;
+  partnerLogo?: string;
+  partnerUrl?: string;
+  partnerCtaLabel?: string;
+  siteFaqEnabled?: boolean;
+  siteFaqItems?: SiteFaqItem[];
+  siteMusicEnabled?: boolean;
+  siteMusicUrl?: string;
+  // Logos dos 2 cards flutuantes no manifesto do /site + Rodapé completo do /site
+  siteManifestoLeftBrandId?: string;
+  siteManifestoRightBrandId?: string;
+  siteFooterDescription?: string;
+  siteFooterEmail?: string;
+  siteFooterCity?: string;
+  siteFooterFacebookUrl?: string;
+  siteFooterYoutubeUrl?: string;
+  siteFooterLinkedinUrl?: string;
+  siteFooterTiktokUrl?: string;
   // Tela de Boas-Vindas (Intro estilo #order)
   introEnabled?: boolean;
   introTitle?: string;
@@ -172,6 +219,7 @@ export interface MemberRecord {
   brandName?: string;
   referredBy?: string;
   notes?: string;
+  opportunities?: MemberOpportunities;
   joinedAt: number;
   updatedAt: number;
 }
@@ -236,9 +284,37 @@ export interface PreRegistration {
   message?: string;
   referredByMemberId?: string;
   referredByName?: string;
+  questionnaireAnswers?: QuestionnaireAnswer[];
   status: PreRegistrationStatus;
   createdAt: number;
   reviewedAt?: number;
+}
+
+export type QuestionnaireQuestionType = 'text' | 'textarea' | 'select' | 'checkbox';
+
+export interface QuestionnaireQuestion {
+  id: string;
+  label: string;
+  type: QuestionnaireQuestionType;
+  placeholder?: string;
+  options?: string[];
+  required: boolean;
+  active: boolean;
+}
+
+export interface QuestionnaireAnswer {
+  questionId: string;
+  label: string;
+  answer: string;
+}
+
+export interface MemberOpportunities {
+  interestedLivesPodcasts: boolean;
+  interestedSupplierAssociado: boolean;
+  supplierContribution: string;
+  interestedInPersonEvents: boolean;
+  interestedSponsor: boolean;
+  updatedAt?: number;
 }
 
 export interface MemberSessionInfo {
@@ -328,3 +404,63 @@ export interface ContractRecord {
   updatedAt: number;
 }
 
+// =========================================================================
+// SITE INSTITUCIONAL — BLOG / MATÉRIAS & ANÚNCIOS COMERCIAIS (P / M / G)
+// =========================================================================
+
+export interface SiteArticleLink {
+  label: string;
+  url: string;
+}
+
+export interface SiteArticle {
+  id: string;
+  title: string;
+  category: string; // Ex: Entrevista, Matéria, Novidade, Dica
+  subtitle?: string;
+  author?: string;
+  coverImage?: string;
+  content: string;
+  links: SiteArticleLink[];
+  publishedAtBr: string; // DD/MM/AAAA
+  active: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export type SiteAdSize = 'pequeno' | 'medio' | 'grande';
+
+export interface SiteAd {
+  id: string;
+  advertiserName: string;
+  size: SiteAdSize;
+  image: string;
+  description: string;
+  ctaLabel: string;
+  ctaUrl: string;
+  startDateBr: string; // DD/MM/AAAA
+  endDateBr: string; // DD/MM/AAAA
+  active: boolean;
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SiteTestimonial {
+  id: string;
+  authorName: string;
+  brandName: string;
+  quote: string;
+  avatar?: string;
+  active: boolean;
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SiteFaqItem {
+  id: string;
+  question: string;
+  answer: string;
+  active: boolean;
+}

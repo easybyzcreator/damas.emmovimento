@@ -71,8 +71,24 @@ interface MemberRecord {
   brandName?: string;
   referredBy?: string;
   notes?: string;
+  opportunities?: MemberOpportunities;
   joinedAt: number;
   updatedAt: number;
+}
+
+interface QuestionnaireAnswer {
+  questionId: string;
+  label: string;
+  answer: string;
+}
+
+interface MemberOpportunities {
+  interestedLivesPodcasts: boolean;
+  interestedSupplierAssociado: boolean;
+  supplierContribution: string;
+  interestedInPersonEvents: boolean;
+  interestedSponsor: boolean;
+  updatedAt?: number;
 }
 
 interface DailyShowcasePost {
@@ -135,6 +151,7 @@ interface PreRegistration {
   message?: string;
   referredByMemberId?: string;
   referredByName?: string;
+  questionnaireAnswers?: QuestionnaireAnswer[];
   status: PreRegistrationStatus;
   createdAt: number;
   reviewedAt?: number;
@@ -250,6 +267,101 @@ interface ContractRecord {
 
 const CONTRACT_DOC_PREFIX = 'ctr_';
 const CONTRACT_TEMPLATE_DOC_ID = 'ctr_template';
+const SITE_ARTICLE_DOC_PREFIX = 'art_';
+const SITE_AD_DOC_PREFIX = 'ad_';
+const SITE_TESTIMONIAL_DOC_PREFIX = 'dep_';
+
+function isNonEventInterestDoc(docId: string): boolean {
+  return (
+    docId.startsWith(CONTRACT_DOC_PREFIX) ||
+    docId.startsWith(SITE_ARTICLE_DOC_PREFIX) ||
+    docId.startsWith(SITE_AD_DOC_PREFIX) ||
+    docId.startsWith(SITE_TESTIMONIAL_DOC_PREFIX)
+  );
+}
+
+interface SiteTestimonial {
+  id: string;
+  authorName: string;
+  brandName: string;
+  quote: string;
+  avatar?: string;
+  active: boolean;
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+interface SiteArticleLink {
+  label: string;
+  url: string;
+}
+
+interface SiteArticle {
+  id: string;
+  title: string;
+  category: string;
+  subtitle?: string;
+  author?: string;
+  coverImage?: string;
+  content: string;
+  links: SiteArticleLink[];
+  publishedAtBr: string;
+  active: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
+type SiteAdSize = 'pequeno' | 'medio' | 'grande';
+
+interface SiteAd {
+  id: string;
+  advertiserName: string;
+  size: SiteAdSize;
+  image: string;
+  description: string;
+  ctaLabel: string;
+  ctaUrl: string;
+  startDateBr: string;
+  endDateBr: string;
+  active: boolean;
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+function parseBrDateToYmd(dateBr: string): number | null {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(dateBr || '').trim());
+  if (!m) return null;
+  const dd = Number(m[1]);
+  const mm = Number(m[2]);
+  const yyyy = Number(m[3]);
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31 || yyyy < 2000 || yyyy > 2100) return null;
+  return yyyy * 10000 + mm * 100 + dd;
+}
+
+function getTodayYmdBRT(): number {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const y = Number(parts.find((p) => p.type === 'year')?.value || '2026');
+  const m = Number(parts.find((p) => p.type === 'month')?.value || '1');
+  const d = Number(parts.find((p) => p.type === 'day')?.value || '1');
+  return y * 10000 + m * 100 + d;
+}
+
+function isAdWithinDateWindow(ad: SiteAd): boolean {
+  if (ad.active === false) return false;
+  const today = getTodayYmdBRT();
+  const start = parseBrDateToYmd(ad.startDateBr);
+  const end = parseBrDateToYmd(ad.endDateBr);
+  if (start !== null && today < start) return false;
+  if (end !== null && today > end) return false;
+  return true;
+}
 
 const DEFAULT_CONTRACT_TEMPLATE: ContractTemplate = {
   title: 'CONTRATO DE ADESÃO À COMUNIDADE & LICENCIAMENTO DE VITRINE DIGITAL - EASY CLUB',
@@ -1096,7 +1208,18 @@ export function createApiApp(): Express {
       const instagram = cleanString(req.body?.instagram, 100);
       const website = sanitizeExternalUrl(cleanString(req.body?.website, 200));
       const city = cleanString(req.body?.city, 80);
-      const message = cleanString(req.body?.message, 600);
+      const message = cleanString(req.body?.message, 1200);
+      const rawAnswers = Array.isArray(req.body?.questionnaireAnswers)
+        ? req.body.questionnaireAnswers
+        : [];
+      const questionnaireAnswers: QuestionnaireAnswer[] = rawAnswers
+        .slice(0, 30)
+        .map((a: any) => ({
+          questionId: cleanString(a?.questionId, 80),
+          label: cleanString(a?.label, 200),
+          answer: cleanString(a?.answer, 1000),
+        }))
+        .filter((a: QuestionnaireAnswer) => a.label && a.answer);
 
       if (!name || !brandName || normalizePhoneBR(whatsapp).length < 10) {
         return res.status(400).json({
@@ -1117,6 +1240,7 @@ export function createApiApp(): Express {
         website,
         city,
         message,
+        questionnaireAnswers: questionnaireAnswers.length > 0 ? questionnaireAnswers : undefined,
         status: 'pendente',
         createdAt: Date.now(),
       };
@@ -1150,7 +1274,7 @@ export function createApiApp(): Express {
       const myInterestedEvents = new Set<string>();
 
       for (const d of interestsSnap.docs) {
-        if (d.id.startsWith(CONTRACT_DOC_PREFIX)) continue;
+        if (isNonEventInterestDoc(d.id)) continue;
         const item = d.data() as EventInterest;
         interestCounts.set(item.eventId, (interestCounts.get(item.eventId) || 0) + 1);
         if (item.memberId === member.id) {
@@ -1192,6 +1316,7 @@ export function createApiApp(): Express {
           brandId: member.brandId,
         },
         myBrand,
+        myOpportunities: member.opportunities || null,
         myDailyPost,
         dailyPosts,
         events,
@@ -1352,13 +1477,29 @@ export function createApiApp(): Express {
 
       await setDoc(doc(db, 'marcas', brandId), stripUndefined(updatedBrand));
 
-      await updateDoc(doc(db, 'membros', member.id), {
+      const rawOpp = req.body?.opportunities;
+      const memberUpdate: Record<string, any> = {
         brandId,
         brandName,
         updatedAt: now,
-      });
+      };
+      if (rawOpp && typeof rawOpp === 'object') {
+        const interestedSupplierAssociado = Boolean(rawOpp.interestedSupplierAssociado);
+        memberUpdate.opportunities = {
+          interestedLivesPodcasts: Boolean(rawOpp.interestedLivesPodcasts),
+          interestedSupplierAssociado,
+          supplierContribution: interestedSupplierAssociado
+            ? cleanString(rawOpp.supplierContribution, 1000)
+            : cleanString(rawOpp.supplierContribution, 1000),
+          interestedInPersonEvents: Boolean(rawOpp.interestedInPersonEvents),
+          interestedSponsor: Boolean(rawOpp.interestedSponsor),
+          updatedAt: now,
+        };
+      }
 
-      return res.json({ brand: updatedBrand });
+      await updateDoc(doc(db, 'membros', member.id), memberUpdate);
+
+      return res.json({ brand: updatedBrand, opportunities: memberUpdate.opportunities || member.opportunities || null });
     } catch (err) {
       console.error('[club/my-brand] error:', err);
       return res.status(500).json({ error: 'Erro ao salvar os dados da sua marca.' });
@@ -1550,7 +1691,7 @@ export function createApiApp(): Express {
         .sort((a, b) => b.createdAt - a.createdAt);
 
       const eventInterests: EventInterest[] = interestsSnap.docs
-        .filter((d) => !d.id.startsWith(CONTRACT_DOC_PREFIX))
+        .filter((d) => !isNonEventInterestDoc(d.id))
         .map((d) => ({ id: d.id, ...(d.data() as Omit<EventInterest, 'id'>) }))
         .sort((a, b) => b.createdAt - a.createdAt);
 
@@ -2519,6 +2660,45 @@ export function createApiApp(): Express {
         adminWhatsapp: cleanString(body.adminWhatsapp, 30),
         instagramUrl: cleanString(body.instagramUrl, 160),
         whatsappGroupUrl: sanitizeExternalUrl(cleanString(body.whatsappGroupUrl, 300)),
+        joinQuestionnaireWhatsapp:
+          body.joinQuestionnaireWhatsapp !== undefined
+            ? cleanString(body.joinQuestionnaireWhatsapp, 30)
+            : undefined,
+        joinQuestionnaireTitle:
+          body.joinQuestionnaireTitle !== undefined
+            ? cleanString(body.joinQuestionnaireTitle, 140)
+            : undefined,
+        joinQuestionnaireIntro:
+          body.joinQuestionnaireIntro !== undefined
+            ? cleanString(body.joinQuestionnaireIntro, 400)
+            : undefined,
+        joinQuestionnaireQuestions: Array.isArray(body.joinQuestionnaireQuestions)
+          ? body.joinQuestionnaireQuestions
+              .slice(0, 30)
+              .map((q: any, idx: number) => {
+                const rawType = String(q?.type || 'text');
+                const type =
+                  rawType === 'textarea' || rawType === 'select' || rawType === 'checkbox'
+                    ? rawType
+                    : 'text';
+                const options = Array.isArray(q?.options)
+                  ? q.options
+                      .map((opt: any) => cleanString(opt, 120))
+                      .filter(Boolean)
+                      .slice(0, 20)
+                  : [];
+                return {
+                  id: cleanString(q?.id, 60) || `q_${idx + 1}`,
+                  label: cleanString(q?.label, 200),
+                  type,
+                  placeholder: cleanString(q?.placeholder, 160),
+                  options: options.length > 0 ? options : undefined,
+                  required: Boolean(q?.required),
+                  active: q?.active !== false,
+                };
+              })
+              .filter((q: any) => q.label)
+          : undefined,
         introEnabled: Boolean(body.introEnabled),
         introTitle: cleanString(body.introTitle, 120),
         introSubtitle: cleanString(body.introSubtitle, 120),
@@ -2534,6 +2714,123 @@ export function createApiApp(): Express {
         sitePillarsTitle: cleanString(body.sitePillarsTitle, 160),
         siteCtaTitle: cleanString(body.siteCtaTitle, 160),
         siteCtaText: cleanString(body.siteCtaText, 400),
+        associadoEnabled:
+          typeof body.associadoEnabled === 'boolean' ? body.associadoEnabled : undefined,
+        associadoBadge:
+          body.associadoBadge !== undefined ? cleanString(body.associadoBadge, 80) : undefined,
+        associadoTitle:
+          body.associadoTitle !== undefined ? cleanString(body.associadoTitle, 160) : undefined,
+        associadoIntro:
+          body.associadoIntro !== undefined ? cleanString(body.associadoIntro, 1500) : undefined,
+        associadoSupplierTitle:
+          body.associadoSupplierTitle !== undefined
+            ? cleanString(body.associadoSupplierTitle, 140)
+            : undefined,
+        associadoSupplierText:
+          body.associadoSupplierText !== undefined
+            ? cleanString(body.associadoSupplierText, 2000)
+            : undefined,
+        associadoMemberTitle:
+          body.associadoMemberTitle !== undefined
+            ? cleanString(body.associadoMemberTitle, 140)
+            : undefined,
+        associadoMemberText:
+          body.associadoMemberText !== undefined
+            ? cleanString(body.associadoMemberText, 2000)
+            : undefined,
+        associadoCtaLabel:
+          body.associadoCtaLabel !== undefined
+            ? cleanString(body.associadoCtaLabel, 80)
+            : undefined,
+        associadoCtaUrl:
+          body.associadoCtaUrl !== undefined
+            ? sanitizeExternalUrl(cleanString(body.associadoCtaUrl, 300))
+            : undefined,
+        founderEnabled:
+          typeof body.founderEnabled === 'boolean' ? body.founderEnabled : undefined,
+        founderKicker:
+          body.founderKicker !== undefined ? cleanString(body.founderKicker, 80) : undefined,
+        founderName:
+          body.founderName !== undefined ? cleanString(body.founderName, 120) : undefined,
+        founderRole:
+          body.founderRole !== undefined ? cleanString(body.founderRole, 120) : undefined,
+        founderBio:
+          body.founderBio !== undefined ? cleanString(body.founderBio, 2500) : undefined,
+        founderQuote:
+          body.founderQuote !== undefined ? cleanString(body.founderQuote, 400) : undefined,
+        founderImage:
+          body.founderImage !== undefined ? cleanImageValue(body.founderImage, 195_000) : undefined,
+        founderInstagram:
+          body.founderInstagram !== undefined ? cleanString(body.founderInstagram, 140) : undefined,
+        founderWhatsapp:
+          body.founderWhatsapp !== undefined ? cleanString(body.founderWhatsapp, 30) : undefined,
+        partnerEnabled:
+          typeof body.partnerEnabled === 'boolean' ? body.partnerEnabled : undefined,
+        partnerLabel:
+          body.partnerLabel !== undefined ? cleanString(body.partnerLabel, 100) : undefined,
+        partnerName:
+          body.partnerName !== undefined ? cleanString(body.partnerName, 120) : undefined,
+        partnerText:
+          body.partnerText !== undefined ? cleanString(body.partnerText, 800) : undefined,
+        partnerLogo:
+          body.partnerLogo !== undefined ? cleanImageValue(body.partnerLogo, 140_000) : undefined,
+        partnerUrl:
+          body.partnerUrl !== undefined
+            ? sanitizeExternalUrl(cleanString(body.partnerUrl, 300))
+            : undefined,
+        partnerCtaLabel:
+          body.partnerCtaLabel !== undefined ? cleanString(body.partnerCtaLabel, 80) : undefined,
+        siteFaqEnabled:
+          typeof body.siteFaqEnabled === 'boolean' ? body.siteFaqEnabled : undefined,
+        siteFaqItems: Array.isArray(body.siteFaqItems)
+          ? body.siteFaqItems
+              .slice(0, 20)
+              .map((item: any, idx: number) => ({
+                id: cleanString(item?.id, 60) || `faq_${idx + 1}`,
+                question: cleanString(item?.question, 220),
+                answer: cleanString(item?.answer, 1500),
+                active: item?.active !== false,
+              }))
+              .filter((item: any) => item.question && item.answer)
+          : undefined,
+        siteMusicEnabled:
+          typeof body.siteMusicEnabled === 'boolean' ? body.siteMusicEnabled : undefined,
+        siteMusicUrl:
+          body.siteMusicUrl !== undefined
+            ? sanitizeExternalUrl(cleanString(body.siteMusicUrl, 400))
+            : undefined,
+        siteManifestoLeftBrandId:
+          body.siteManifestoLeftBrandId !== undefined
+            ? cleanString(body.siteManifestoLeftBrandId, 100)
+            : undefined,
+        siteManifestoRightBrandId:
+          body.siteManifestoRightBrandId !== undefined
+            ? cleanString(body.siteManifestoRightBrandId, 100)
+            : undefined,
+        siteFooterDescription:
+          body.siteFooterDescription !== undefined
+            ? cleanString(body.siteFooterDescription, 500)
+            : undefined,
+        siteFooterEmail:
+          body.siteFooterEmail !== undefined ? cleanString(body.siteFooterEmail, 160) : undefined,
+        siteFooterCity:
+          body.siteFooterCity !== undefined ? cleanString(body.siteFooterCity, 120) : undefined,
+        siteFooterFacebookUrl:
+          body.siteFooterFacebookUrl !== undefined
+            ? sanitizeExternalUrl(cleanString(body.siteFooterFacebookUrl, 300))
+            : undefined,
+        siteFooterYoutubeUrl:
+          body.siteFooterYoutubeUrl !== undefined
+            ? sanitizeExternalUrl(cleanString(body.siteFooterYoutubeUrl, 300))
+            : undefined,
+        siteFooterLinkedinUrl:
+          body.siteFooterLinkedinUrl !== undefined
+            ? sanitizeExternalUrl(cleanString(body.siteFooterLinkedinUrl, 300))
+            : undefined,
+        siteFooterTiktokUrl:
+          body.siteFooterTiktokUrl !== undefined
+            ? sanitizeExternalUrl(cleanString(body.siteFooterTiktokUrl, 300))
+            : undefined,
         showcaseSubtitle: cleanString(body.showcaseSubtitle, 240),
         showcaseJoinLabel: cleanString(body.showcaseJoinLabel, 80),
         footerButtonsEnabled: Boolean(body.footerButtonsEnabled),
@@ -3128,6 +3425,393 @@ export function createApiApp(): Express {
     } catch (err) {
       console.error('[admin/contracts/:id DELETE] error:', err);
       return res.status(500).json({ error: 'Erro ao excluir contrato.' });
+    }
+  });
+
+  // ===========================================================================
+  // SITE INSTITUCIONAL — BLOG / MATÉRIAS & ANÚNCIOS COMERCIAIS (P / M / G)
+  // Stored under eventos_interesses with docId prefixes "art_" and "ad_"
+  // ===========================================================================
+
+  app.get('/api/public/site-content', async (_req, res) => {
+    try {
+      const snap = await getDocs(collection(db, 'eventos_interesses'));
+      const articles: SiteArticle[] = [];
+      const ads: SiteAd[] = [];
+      const testimonials: SiteTestimonial[] = [];
+
+      for (const d of snap.docs) {
+        if (d.id.startsWith(SITE_ARTICLE_DOC_PREFIX)) {
+          const item = d.data() as SiteArticle;
+          if (item && item.active !== false) {
+            articles.push({ ...item, id: item.id || d.id.slice(SITE_ARTICLE_DOC_PREFIX.length) });
+          }
+        } else if (d.id.startsWith(SITE_AD_DOC_PREFIX)) {
+          const item = d.data() as SiteAd;
+          if (item && isAdWithinDateWindow(item)) {
+            ads.push({ ...item, id: item.id || d.id.slice(SITE_AD_DOC_PREFIX.length) });
+          }
+        } else if (d.id.startsWith(SITE_TESTIMONIAL_DOC_PREFIX)) {
+          const item = d.data() as SiteTestimonial;
+          if (item && item.active !== false) {
+            testimonials.push({
+              ...item,
+              id: item.id || d.id.slice(SITE_TESTIMONIAL_DOC_PREFIX.length),
+            });
+          }
+        }
+      }
+
+      articles.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      ads.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (b.createdAt || 0) - (a.createdAt || 0));
+      testimonials.sort(
+        (a, b) => (a.order ?? 0) - (b.order ?? 0) || (b.createdAt || 0) - (a.createdAt || 0)
+      );
+
+      return res.json({ articles, ads, testimonials });
+    } catch (err) {
+      console.error('[public/site-content GET] error:', err);
+      return res.status(500).json({ error: 'Erro ao carregar conteúdo do site.' });
+    }
+  });
+
+  app.get('/api/admin/site-content', requireAdmin, async (_req, res) => {
+    try {
+      const snap = await getDocs(collection(db, 'eventos_interesses'));
+      const articles: SiteArticle[] = [];
+      const ads: SiteAd[] = [];
+      const testimonials: SiteTestimonial[] = [];
+
+      for (const d of snap.docs) {
+        if (d.id.startsWith(SITE_ARTICLE_DOC_PREFIX)) {
+          const item = d.data() as SiteArticle;
+          if (item) {
+            articles.push({ ...item, id: item.id || d.id.slice(SITE_ARTICLE_DOC_PREFIX.length) });
+          }
+        } else if (d.id.startsWith(SITE_AD_DOC_PREFIX)) {
+          const item = d.data() as SiteAd;
+          if (item) {
+            ads.push({ ...item, id: item.id || d.id.slice(SITE_AD_DOC_PREFIX.length) });
+          }
+        } else if (d.id.startsWith(SITE_TESTIMONIAL_DOC_PREFIX)) {
+          const item = d.data() as SiteTestimonial;
+          if (item) {
+            testimonials.push({
+              ...item,
+              id: item.id || d.id.slice(SITE_TESTIMONIAL_DOC_PREFIX.length),
+            });
+          }
+        }
+      }
+
+      articles.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      ads.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (b.createdAt || 0) - (a.createdAt || 0));
+      testimonials.sort(
+        (a, b) => (a.order ?? 0) - (b.order ?? 0) || (b.createdAt || 0) - (a.createdAt || 0)
+      );
+
+      return res.json({ articles, ads, testimonials });
+    } catch (err) {
+      console.error('[admin/site-content GET] error:', err);
+      return res.status(500).json({ error: 'Erro ao carregar matérias, anúncios e depoimentos.' });
+    }
+  });
+
+  const sanitizeArticleLinks = (raw: unknown): SiteArticleLink[] => {
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .slice(0, 10)
+      .map((l: any) => ({
+        label: cleanString(l?.label, 80) || 'Acessar link',
+        url: sanitizeExternalUrl(cleanString(l?.url, 400)),
+      }))
+      .filter((l) => Boolean(l.url));
+  };
+
+  app.post('/api/admin/site-articles', requireAdmin, async (req, res) => {
+    try {
+      const body = (req.body || {}) as Record<string, any>;
+      const title = cleanString(body.title, 180);
+      const content = cleanString(body.content, 15000);
+      if (!title || !content) {
+        return res.status(400).json({ error: 'Informe o título e o texto da matéria/entrevista.' });
+      }
+      const id = crypto.randomUUID().slice(0, 12);
+      const now = Date.now();
+      const todayBr = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(
+        new Date()
+      );
+      const article: SiteArticle = {
+        id,
+        title,
+        category: cleanString(body.category, 60) || 'Entrevista',
+        subtitle: cleanString(body.subtitle, 300),
+        author: cleanString(body.author, 100),
+        coverImage: cleanImageValue(body.coverImage, 220_000),
+        content,
+        links: sanitizeArticleLinks(body.links),
+        publishedAtBr: cleanString(body.publishedAtBr, 20) || todayBr,
+        active: body.active !== false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await setDoc(doc(db, 'eventos_interesses', `${SITE_ARTICLE_DOC_PREFIX}${id}`), article);
+      return res.status(201).json({ article });
+    } catch (err) {
+      console.error('[admin/site-articles POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao publicar matéria/entrevista.' });
+    }
+  });
+
+  app.patch('/api/admin/site-articles/:id', requireAdmin, async (req, res) => {
+    try {
+      const articleId = cleanString(req.params.id, 100);
+      const docId = articleId.startsWith(SITE_ARTICLE_DOC_PREFIX)
+        ? articleId
+        : `${SITE_ARTICLE_DOC_PREFIX}${articleId}`;
+      const ref = doc(db, 'eventos_interesses', docId);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        return res.status(404).json({ error: 'Matéria não encontrada.' });
+      }
+      const existing = snap.data() as SiteArticle;
+      const body = (req.body || {}) as Record<string, any>;
+      const title = body.title !== undefined ? cleanString(body.title, 180) : existing.title;
+      const content =
+        body.content !== undefined ? cleanString(body.content, 15000) : existing.content;
+      if (!title || !content) {
+        return res.status(400).json({ error: 'Informe o título e o texto da matéria/entrevista.' });
+      }
+      const updated: SiteArticle = {
+        ...existing,
+        title,
+        category:
+          body.category !== undefined ? cleanString(body.category, 60) || 'Entrevista' : existing.category,
+        subtitle: body.subtitle !== undefined ? cleanString(body.subtitle, 300) : existing.subtitle,
+        author: body.author !== undefined ? cleanString(body.author, 100) : existing.author,
+        coverImage:
+          body.coverImage !== undefined
+            ? cleanImageValue(body.coverImage, 220_000)
+            : existing.coverImage,
+        content,
+        links: body.links !== undefined ? sanitizeArticleLinks(body.links) : existing.links || [],
+        publishedAtBr:
+          body.publishedAtBr !== undefined
+            ? cleanString(body.publishedAtBr, 20) || existing.publishedAtBr
+            : existing.publishedAtBr,
+        active: typeof body.active === 'boolean' ? body.active : existing.active,
+        updatedAt: Date.now(),
+      };
+      await setDoc(ref, updated);
+      return res.json({ article: updated });
+    } catch (err) {
+      console.error('[admin/site-articles/:id PATCH] error:', err);
+      return res.status(500).json({ error: 'Erro ao atualizar matéria/entrevista.' });
+    }
+  });
+
+  app.delete('/api/admin/site-articles/:id', requireAdmin, async (req, res) => {
+    try {
+      const articleId = cleanString(req.params.id, 100);
+      const docId = articleId.startsWith(SITE_ARTICLE_DOC_PREFIX)
+        ? articleId
+        : `${SITE_ARTICLE_DOC_PREFIX}${articleId}`;
+      await deleteDoc(doc(db, 'eventos_interesses', docId));
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/site-articles/:id DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao excluir matéria/entrevista.' });
+    }
+  });
+
+  const normalizeAdSize = (raw: unknown): SiteAdSize => {
+    const s = String(raw || '').toLowerCase().trim();
+    if (s === 'pequeno' || s === 'grande') return s;
+    return 'medio';
+  };
+
+  app.post('/api/admin/site-ads', requireAdmin, async (req, res) => {
+    try {
+      const body = (req.body || {}) as Record<string, any>;
+      const advertiserName = cleanString(body.advertiserName, 140);
+      const ctaUrl = sanitizeExternalUrl(cleanString(body.ctaUrl, 400));
+      if (!advertiserName) {
+        return res.status(400).json({ error: 'Informe o nome do anunciante ou título do anúncio.' });
+      }
+      const id = crypto.randomUUID().slice(0, 12);
+      const now = Date.now();
+      const ad: SiteAd = {
+        id,
+        advertiserName,
+        size: normalizeAdSize(body.size),
+        image: cleanImageValue(body.image, 220_000),
+        description: cleanString(body.description, 500),
+        ctaLabel: cleanString(body.ctaLabel, 60) || 'Saiba Mais',
+        ctaUrl,
+        startDateBr: cleanString(body.startDateBr, 20),
+        endDateBr: cleanString(body.endDateBr, 20),
+        active: body.active !== false,
+        order: Number.isFinite(Number(body.order)) ? Number(body.order) : 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await setDoc(doc(db, 'eventos_interesses', `${SITE_AD_DOC_PREFIX}${id}`), ad);
+      return res.status(201).json({ ad });
+    } catch (err) {
+      console.error('[admin/site-ads POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao cadastrar anúncio.' });
+    }
+  });
+
+  app.patch('/api/admin/site-ads/:id', requireAdmin, async (req, res) => {
+    try {
+      const adId = cleanString(req.params.id, 100);
+      const docId = adId.startsWith(SITE_AD_DOC_PREFIX) ? adId : `${SITE_AD_DOC_PREFIX}${adId}`;
+      const ref = doc(db, 'eventos_interesses', docId);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        return res.status(404).json({ error: 'Anúncio não encontrado.' });
+      }
+      const existing = snap.data() as SiteAd;
+      const body = (req.body || {}) as Record<string, any>;
+      const advertiserName =
+        body.advertiserName !== undefined
+          ? cleanString(body.advertiserName, 140)
+          : existing.advertiserName;
+      if (!advertiserName) {
+        return res.status(400).json({ error: 'Informe o nome do anunciante.' });
+      }
+      const updated: SiteAd = {
+        ...existing,
+        advertiserName,
+        size: body.size !== undefined ? normalizeAdSize(body.size) : existing.size,
+        image: body.image !== undefined ? cleanImageValue(body.image, 220_000) : existing.image,
+        description:
+          body.description !== undefined ? cleanString(body.description, 500) : existing.description,
+        ctaLabel:
+          body.ctaLabel !== undefined
+            ? cleanString(body.ctaLabel, 60) || 'Saiba Mais'
+            : existing.ctaLabel,
+        ctaUrl:
+          body.ctaUrl !== undefined
+            ? sanitizeExternalUrl(cleanString(body.ctaUrl, 400))
+            : existing.ctaUrl,
+        startDateBr:
+          body.startDateBr !== undefined ? cleanString(body.startDateBr, 20) : existing.startDateBr,
+        endDateBr:
+          body.endDateBr !== undefined ? cleanString(body.endDateBr, 20) : existing.endDateBr,
+        active: typeof body.active === 'boolean' ? body.active : existing.active,
+        order:
+          body.order !== undefined && Number.isFinite(Number(body.order))
+            ? Number(body.order)
+            : existing.order,
+        updatedAt: Date.now(),
+      };
+      await setDoc(ref, updated);
+      return res.json({ ad: updated });
+    } catch (err) {
+      console.error('[admin/site-ads/:id PATCH] error:', err);
+      return res.status(500).json({ error: 'Erro ao atualizar anúncio.' });
+    }
+  });
+
+  app.delete('/api/admin/site-ads/:id', requireAdmin, async (req, res) => {
+    try {
+      const adId = cleanString(req.params.id, 100);
+      const docId = adId.startsWith(SITE_AD_DOC_PREFIX) ? adId : `${SITE_AD_DOC_PREFIX}${adId}`;
+      await deleteDoc(doc(db, 'eventos_interesses', docId));
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/site-ads/:id DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao excluir anúncio.' });
+    }
+  });
+
+  app.post('/api/admin/site-testimonials', requireAdmin, async (req, res) => {
+    try {
+      const body = (req.body || {}) as Record<string, any>;
+      const authorName = cleanString(body.authorName, 100);
+      const quote = cleanString(body.quote, 900);
+      if (!authorName || !quote) {
+        return res.status(400).json({ error: 'Informe o nome e o depoimento da participante.' });
+      }
+      const id = crypto.randomUUID().slice(0, 12);
+      const now = Date.now();
+      const testimonial: SiteTestimonial = {
+        id,
+        authorName,
+        brandName: cleanString(body.brandName, 120),
+        quote,
+        avatar: cleanImageValue(body.avatar, 160_000),
+        active: body.active !== false,
+        order: Number.isFinite(Number(body.order)) ? Number(body.order) : 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await setDoc(
+        doc(db, 'eventos_interesses', `${SITE_TESTIMONIAL_DOC_PREFIX}${id}`),
+        testimonial
+      );
+      return res.status(201).json({ testimonial });
+    } catch (err) {
+      console.error('[admin/site-testimonials POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao salvar depoimento.' });
+    }
+  });
+
+  app.patch('/api/admin/site-testimonials/:id', requireAdmin, async (req, res) => {
+    try {
+      const depId = cleanString(req.params.id, 100);
+      const docId = depId.startsWith(SITE_TESTIMONIAL_DOC_PREFIX)
+        ? depId
+        : `${SITE_TESTIMONIAL_DOC_PREFIX}${depId}`;
+      const ref = doc(db, 'eventos_interesses', docId);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        return res.status(404).json({ error: 'Depoimento não encontrado.' });
+      }
+      const existing = snap.data() as SiteTestimonial;
+      const body = (req.body || {}) as Record<string, any>;
+      const authorName =
+        body.authorName !== undefined ? cleanString(body.authorName, 100) : existing.authorName;
+      const quote = body.quote !== undefined ? cleanString(body.quote, 900) : existing.quote;
+      if (!authorName || !quote) {
+        return res.status(400).json({ error: 'Informe o nome e o texto do depoimento.' });
+      }
+      const updated: SiteTestimonial = {
+        ...existing,
+        authorName,
+        brandName:
+          body.brandName !== undefined ? cleanString(body.brandName, 120) : existing.brandName,
+        quote,
+        avatar:
+          body.avatar !== undefined ? cleanImageValue(body.avatar, 160_000) : existing.avatar,
+        active: typeof body.active === 'boolean' ? body.active : existing.active,
+        order:
+          body.order !== undefined && Number.isFinite(Number(body.order))
+            ? Number(body.order)
+            : existing.order,
+        updatedAt: Date.now(),
+      };
+      await setDoc(ref, updated);
+      return res.json({ testimonial: updated });
+    } catch (err) {
+      console.error('[admin/site-testimonials/:id PATCH] error:', err);
+      return res.status(500).json({ error: 'Erro ao atualizar depoimento.' });
+    }
+  });
+
+  app.delete('/api/admin/site-testimonials/:id', requireAdmin, async (req, res) => {
+    try {
+      const depId = cleanString(req.params.id, 100);
+      const docId = depId.startsWith(SITE_TESTIMONIAL_DOC_PREFIX)
+        ? depId
+        : `${SITE_TESTIMONIAL_DOC_PREFIX}${depId}`;
+      await deleteDoc(doc(db, 'eventos_interesses', docId));
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/site-testimonials/:id DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao excluir depoimento.' });
     }
   });
 

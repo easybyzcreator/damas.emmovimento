@@ -85,6 +85,11 @@ export function exportAdminContactsExcel(members: MemberRecord[], brands: BrandP
       Site: safeCell(brand?.website),
       Status: formatStatusLabel(member.status),
       Mensalidade: formatSubStatusLabel(member.subscriptionStatus),
+      'Lives / Podcasts': member.opportunities?.interestedLivesPodcasts ? 'Sim' : 'Não',
+      'Fornecedora Associado Damas': member.opportunities?.interestedSupplierAssociado ? 'Sim' : 'Não',
+      'Benefício Fornecedora': safeCell(member.opportunities?.supplierContribution),
+      'Eventos Presenciais': member.opportunities?.interestedInPersonEvents ? 'Sim' : 'Não',
+      'Apoiadora / Patrocinadora': member.opportunities?.interestedSponsor ? 'Sim' : 'Não',
     };
   });
 

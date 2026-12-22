@@ -31,6 +31,9 @@ import {
   Wallet,
   FileSignature,
   FileSpreadsheet,
+  ClipboardList,
+  Lock,
+  Newspaper,
 } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { toast } from 'sonner';
@@ -70,6 +73,8 @@ import { FinancialCommissionTab } from './FinancialCommissionTab';
 import { ContractsTab } from './ContractsTab';
 import { exportAdminContactsExcel } from '../utils/excelExport';
 import { WhatsAppGroupNotifyModal } from './WhatsAppGroupNotifyModal';
+import { QuestionnaireTab } from './QuestionnaireTab';
+import { SiteContentAdminTab } from './SiteContentAdminTab';
 
 interface AdminPanelProps {
   settings: CommunitySettings;
@@ -81,6 +86,8 @@ interface AdminPanelProps {
 type AdminTab =
   | 'members'
   | 'prereg'
+  | 'questionnaire'
+  | 'site_content'
   | 'moderation'
   | 'events'
   | 'contracts'
@@ -201,6 +208,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // Member search & modal
   const [memberSearch, setMemberSearch] = useState('');
+  const [opportunityFilter, setOpportunityFilter] = useState<
+    'all' | 'lives' | 'supplier' | 'events' | 'sponsor'
+  >('all');
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [memberModalOpen, setMemberModalOpen] = useState(false);
   const [savingMember, setSavingMember] = useState(false);
@@ -756,6 +766,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   };
 
+  const handleSaveQuestionnaireSettings = async (patch: Partial<CommunitySettings>) => {
+    const merged: CommunitySettings = { ...settingsForm, ...patch };
+    const res = await api.adminSaveSettings(merged as unknown as Record<string, unknown>);
+    const saved: CommunitySettings = { ...settings, ...merged, ...(res.settings || {}) };
+    setSettingsForm(saved);
+    onSettingsUpdated(saved);
+  };
+
   const handleDownloadQrPng = (canvasId: string, filename: string) => {
     const canvas = document.getElementById(canvasId) as HTMLCanvasElement | null;
     if (!canvas) {
@@ -779,17 +797,43 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       .catch(() => toast.error('Não foi possível copiar.'));
   };
 
+  const opportunityCounts = useMemo(() => {
+    let lives = 0;
+    let supplier = 0;
+    let events = 0;
+    let sponsor = 0;
+    for (const m of members) {
+      if (m.opportunities?.interestedLivesPodcasts) lives += 1;
+      if (m.opportunities?.interestedSupplierAssociado) supplier += 1;
+      if (m.opportunities?.interestedInPersonEvents) events += 1;
+      if (m.opportunities?.interestedSponsor) sponsor += 1;
+    }
+    return { lives, supplier, events, sponsor };
+  }, [members]);
+
   const filteredMembers = useMemo(() => {
     const q = normalizeSearchText(memberSearch);
-    if (!q) return members;
     return members.filter((m) => {
+      if (opportunityFilter === 'lives' && !m.opportunities?.interestedLivesPodcasts) return false;
+      if (opportunityFilter === 'supplier' && !m.opportunities?.interestedSupplierAssociado) return false;
+      if (opportunityFilter === 'events' && !m.opportunities?.interestedInPersonEvents) return false;
+      if (opportunityFilter === 'sponsor' && !m.opportunities?.interestedSponsor) return false;
+
+      if (!q) return true;
       const brand = brandByMemberId.get(m.id);
       const hay = normalizeSearchText(
-        [m.name, m.brandName || '', m.whatsapp, m.accessCode, brand?.categoryName || ''].join(' ')
+        [
+          m.name,
+          m.brandName || '',
+          m.whatsapp,
+          m.accessCode,
+          brand?.categoryName || '',
+          m.opportunities?.supplierContribution || '',
+        ].join(' ')
       );
       return hay.includes(q);
     });
-  }, [members, memberSearch, brandByMemberId]);
+  }, [members, memberSearch, opportunityFilter, brandByMemberId]);
 
   const filteredPreRegs = useMemo(() => {
     if (preRegFilter === 'all') return preRegs;
@@ -955,6 +999,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const navItems: Array<{ id: AdminTab; label: string; icon: any; badge?: number }> = [
     { id: 'members', label: 'Membras & Marcas', icon: Users, badge: members.length },
     { id: 'prereg', label: 'Pré-cadastros & Indicações', icon: UserPlus, badge: pendingPreRegsCount },
+    { id: 'questionnaire', label: 'Questionário', icon: ClipboardList },
+    { id: 'site_content', label: 'Site: Blog & Anúncios', icon: Newspaper },
     { id: 'moderation', label: 'Vitrine do Dia (24h)', icon: Sparkles, badge: dailyPosts.length },
     { id: 'events', label: 'Eventos & Interessadas', icon: Calendar, badge: eventInterests.length },
     { id: 'contracts', label: 'Contratos', icon: FileSignature },
@@ -1124,11 +1170,51 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </div>
             </div>
 
+            {/* Filtros privados de interesses da comunidade (só Admin) */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider opacity-75 mr-1">
+                <Lock size={12} style={{ color: '#25D366' }} />
+                Interesses (só Admin):
+              </span>
+              {(
+                [
+                  { id: 'all', label: `Todas (${members.length})` },
+                  { id: 'lives', label: `Lives / Podcasts (${opportunityCounts.lives})` },
+                  { id: 'supplier', label: `Fornecedora Associado Damas (${opportunityCounts.supplier})` },
+                  { id: 'events', label: `Eventos Presenciais (${opportunityCounts.events})` },
+                  { id: 'sponsor', label: `Apoiadora / Patrocinadora (${opportunityCounts.sponsor})` },
+                ] as const
+              ).map((f) => {
+                const active = opportunityFilter === f.id;
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setOpportunityFilter(f.id)}
+                    className="px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer"
+                    style={
+                      active
+                        ? { backgroundColor: '#25D366', color: '#0b1c12', borderColor: '#25D366' }
+                        : { borderColor: theme.primaryBorder }
+                    }
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
+            </div>
+
             {filteredMembers.length === 0 ? (
               <div className="glass rounded-3xl p-10 text-center space-y-2">
-                <p className="font-serif font-bold text-lg">Nenhuma membra cadastrada ainda.</p>
+                <p className="font-serif font-bold text-lg">
+                  {opportunityFilter !== 'all' || memberSearch.trim()
+                    ? 'Nenhuma membra encontrada com esse filtro.'
+                    : 'Nenhuma membra cadastrada ainda.'}
+                </p>
                 <p className="text-xs opacity-75">
-                  Cadastre manualmente acima ou aprove uma solicitação na aba Pré-cadastros & Indicações.
+                  {opportunityFilter !== 'all' || memberSearch.trim()
+                    ? 'Limpe o filtro acima para visualizar todas as membras cadastradas.'
+                    : 'Cadastre manualmente acima ou aprove uma solicitação na aba Pré-cadastros & Indicações.'}
                 </p>
               </div>
             ) : (
@@ -1223,6 +1309,55 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           </a>
                         </div>
                       </div>
+
+                      {/* Interesses privados da comunidade (visível só para Admin) */}
+                      {member.opportunities &&
+                        (member.opportunities.interestedLivesPodcasts ||
+                          member.opportunities.interestedSupplierAssociado ||
+                          member.opportunities.interestedInPersonEvents ||
+                          member.opportunities.interestedSponsor ||
+                          member.opportunities.supplierContribution) && (
+                          <div
+                            className="p-3 rounded-2xl border space-y-2"
+                            style={{
+                              borderColor: 'rgba(37, 211, 102, 0.4)',
+                              backgroundColor: 'rgba(37, 211, 102, 0.08)',
+                            }}
+                          >
+                            <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                              <Lock size={11} />
+                              <span>Interesses Privados (só Admin)</span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {member.opportunities.interestedLivesPodcasts && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                                  Lives / Podcasts
+                                </span>
+                              )}
+                              {member.opportunities.interestedSupplierAssociado && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500 text-[#0b1c12]">
+                                  Fornecedora Associado Damas
+                                </span>
+                              )}
+                              {member.opportunities.interestedInPersonEvents && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                                  Eventos Presenciais
+                                </span>
+                              )}
+                              {member.opportunities.interestedSponsor && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
+                                  Apoiadora / Patrocinadora
+                                </span>
+                              )}
+                            </div>
+                            {member.opportunities.supplierContribution && (
+                              <p className="text-[11px] leading-relaxed opacity-90 pt-0.5">
+                                <strong className="text-emerald-300">Benefício / diferencial como fornecedora:</strong>{' '}
+                                {member.opportunities.supplierContribution}
+                              </p>
+                            )}
+                          </div>
+                        )}
 
                       {/* Actions */}
                       <div className="flex items-center justify-between gap-2 pt-1">
@@ -1369,6 +1504,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <p className="italic pt-1 opacity-80">&ldquo;{item.message}&rdquo;</p>
                       )}
                     </div>
+
+                    {item.questionnaireAnswers && item.questionnaireAnswers.length > 0 && (
+                      <div
+                        className="p-3 rounded-2xl border space-y-1.5 text-xs"
+                        style={{
+                          borderColor: 'rgba(37, 211, 102, 0.35)',
+                          backgroundColor: 'rgba(37, 211, 102, 0.07)',
+                        }}
+                      >
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                          Respostas do Questionário
+                        </p>
+                        {item.questionnaireAnswers.map((qa, idx) => (
+                          <div key={`${qa.questionId}-${idx}`} className="leading-snug">
+                            <span className="font-bold opacity-85">{qa.label}:</span>{' '}
+                            <span className="opacity-95">{qa.answer}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                     <div className="pt-2 border-t flex flex-wrap items-center gap-2" style={{ borderColor: theme.primaryBorder }}>
                       {item.status === 'pendente' && (
@@ -1989,6 +2144,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               if (type === 'success') toast.success(text);
               else toast.error(text);
             }}
+          />
+        )}
+
+        {/* ==================== TAB 2B: QUESTIONÁRIO DE ADESÃO ==================== */}
+        {activeTab === 'questionnaire' && (
+          <QuestionnaireTab
+            settings={settingsForm}
+            preRegistrations={preRegs}
+            onSaveQuestionnaireSettings={handleSaveQuestionnaireSettings}
+          />
+        )}
+
+        {/* ==================== TAB 2C: SITE (BLOG, ANÚNCIOS & ASSOCIADO DAMAS) ==================== */}
+        {activeTab === 'site_content' && (
+          <SiteContentAdminTab
+            settings={settingsForm}
+            brands={brands}
+            onSaveSettingsPatch={handleSaveQuestionnaireSettings}
           />
         )}
 
@@ -3353,9 +3526,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     }}
                   />
                 </label>
-                <p className="text-[11px] opacity-85">
-                  Atenção: utilize logo com <strong>fundo branco ou claro</strong> (não utilize fundo escuro).
-                </p>
+                <div
+                  className="inline-flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl border-2 text-xs font-bold leading-snug"
+                  style={{
+                    backgroundColor: 'rgba(37, 211, 102, 0.16)',
+                    borderColor: '#25D366',
+                    color: '#a7f3d0',
+                  }}
+                >
+                  <span
+                    className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider shrink-0"
+                    style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                  >
+                    Atenção
+                  </span>
+                  <span>
+                    O logo utilizado precisa ter <strong className="text-white underline">fundo branco ou claro</strong> (não utilize fundo escuro).
+                  </span>
+                </div>
               </div>
             </div>
 

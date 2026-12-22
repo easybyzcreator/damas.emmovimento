@@ -36,6 +36,7 @@ import {
   CommunityEvent,
   CommunitySettings,
   DailyShowcasePost,
+  MemberOpportunities,
   MemberSessionInfo,
   ServiceMode,
 } from '../types';
@@ -301,6 +302,15 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
   const [savingBrand, setSavingBrand] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
 
+  // Private opportunities (only visible to Admin)
+  const [opportunitiesForm, setOpportunitiesForm] = useState<MemberOpportunities>({
+    interestedLivesPodcasts: false,
+    interestedSupplierAssociado: false,
+    supplierContribution: '',
+    interestedInPersonEvents: false,
+    interestedSponsor: false,
+  });
+
   // Referral & WhatsApp Group Notify modals
   const [referralOpen, setReferralOpen] = useState(false);
   const [togglingEventId, setTogglingEventId] = useState<string | null>(null);
@@ -345,6 +355,14 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
           logo: data.myBrand.logo || '/icon-512.png',
         });
       }
+
+      setOpportunitiesForm({
+        interestedLivesPodcasts: Boolean(data.myOpportunities?.interestedLivesPodcasts),
+        interestedSupplierAssociado: Boolean(data.myOpportunities?.interestedSupplierAssociado),
+        supplierContribution: data.myOpportunities?.supplierContribution || '',
+        interestedInPersonEvents: Boolean(data.myOpportunities?.interestedInPersonEvents),
+        interestedSponsor: Boolean(data.myOpportunities?.interestedSponsor),
+      });
     } catch (err: any) {
       if (err instanceof ApiError && err.status === 401) {
         setMemberToken(null);
@@ -550,6 +568,15 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
       toast.error('Informe o nome da sua marca.');
       return;
     }
+    if (
+      opportunitiesForm.interestedSupplierAssociado &&
+      opportunitiesForm.supplierContribution.trim().length < 8
+    ) {
+      toast.error(
+        'Descreva os benefícios extras ou diferenciais que você pode oferecer como fornecedora do Associado Damas.'
+      );
+      return;
+    }
     setSavingBrand(true);
     try {
       await api.clubSaveMyBrand({
@@ -565,8 +592,15 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
         instagram: brandForm.instagram.trim(),
         website: brandForm.website.trim(),
         logo: brandForm.logo,
+        opportunities: {
+          interestedLivesPodcasts: opportunitiesForm.interestedLivesPodcasts,
+          interestedSupplierAssociado: opportunitiesForm.interestedSupplierAssociado,
+          supplierContribution: opportunitiesForm.supplierContribution.trim(),
+          interestedInPersonEvents: opportunitiesForm.interestedInPersonEvents,
+          interestedSponsor: opportunitiesForm.interestedSponsor,
+        },
       });
-      toast.success('Perfil da sua marca atualizado na Vitrine Pública!');
+      toast.success('Perfil da sua marca e preferências salvos com sucesso!');
       await loadClubFeed();
     } catch (err: any) {
       toast.error(err?.message || 'Erro ao salvar marca.');
@@ -806,34 +840,64 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
         <div className="max-w-5xl mx-auto px-4 pb-2.5 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
           {(
             [
-              { id: 'vitrine_dia', label: `Vitrine do Dia (${dailyPosts.length})`, icon: Sparkles },
-              { id: 'colegas', label: `Buscar Colegas (${directoryBrands.length})`, icon: Search },
-              { id: 'eventos', label: `Eventos (${events.length})`, icon: Calendar },
-              { id: 'minha_marca', label: 'Minha Marca', icon: Store },
+              {
+                id: 'vitrine_dia',
+                label: `Vitrine do Dia (${dailyPosts.length})`,
+                icon: null,
+                variant: 'solid' as const,
+              },
+              {
+                id: 'colegas',
+                label: `Buscar Colegas (${directoryBrands.length})`,
+                icon: Search,
+                variant: 'outline' as const,
+              },
+              {
+                id: 'eventos',
+                label: `Eventos (${events.length})`,
+                icon: Calendar,
+                variant: 'solid' as const,
+              },
+              {
+                id: 'minha_marca',
+                label: 'Minha Marca',
+                icon: Store,
+                variant: 'outline' as const,
+              },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
-            const isSearchTab = tab.id === 'colegas';
+            const isSolid = tab.variant === 'solid';
             return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`w-full sm:w-auto justify-center sm:justify-start px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                  isSearchTab ? 'border-2' : 'border'
+                className={`w-full sm:w-auto justify-center sm:justify-start px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer border-2 ${
+                  active ? 'ring-2 ring-white/80 shadow-md scale-[1.01]' : 'opacity-90 hover:opacity-100'
                 }`}
-                style={{
-                  backgroundColor: active ? theme.buttonBg : theme.cardBg,
-                  color: active ? theme.buttonContrast : isSearchTab ? theme.brandText : theme.textMuted,
-                  borderColor: active ? theme.buttonBg : isSearchTab ? '#25D366' : theme.primaryBorder,
-                }}
+                style={
+                  isSolid
+                    ? {
+                        backgroundColor: theme.buttonBg,
+                        color: theme.buttonContrast,
+                        borderColor: theme.buttonBg,
+                      }
+                    : {
+                        backgroundColor: theme.cardBg,
+                        color: theme.brandText,
+                        borderColor: '#25D366',
+                      }
+                }
               >
-                <Icon
-                  size={14}
-                  className="shrink-0"
-                  style={!active && isSearchTab ? { color: '#25D366' } : undefined}
-                />
+                {Icon && (
+                  <Icon
+                    size={14}
+                    className="shrink-0"
+                    style={!isSolid ? { color: '#25D366' } : undefined}
+                  />
+                )}
                 <span className="truncate">{tab.label}</span>
               </button>
             );
@@ -1619,9 +1683,26 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 <p className="text-[11px] leading-relaxed" style={{ color: theme.textMuted }}>
                   O sistema recorta em 1080×1080 e converte para WebP super leve automaticamente.
                 </p>
-                <p className="text-[11px] font-bold leading-relaxed" style={{ color: theme.details }}>
-                  Atenção: o logo utilizado precisa ter fundo branco ou claro (não utilize fundo escuro).
-                </p>
+                <div
+                  className="inline-flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl border-2 text-left shadow-sm"
+                  style={{
+                    borderColor: '#25D366',
+                    backgroundColor: 'rgba(37, 211, 102, 0.16)',
+                  }}
+                >
+                  <span
+                    className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider shrink-0"
+                    style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                  >
+                    Atenção
+                  </span>
+                  <span
+                    className="text-xs font-bold leading-snug"
+                    style={{ color: theme.isDark ? '#bbf7d0' : '#065f46' }}
+                  >
+                    O logo utilizado precisa ter fundo branco ou claro (não utilize fundo escuro).
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -1798,6 +1879,177 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                   className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none"
                   style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
                 />
+              </div>
+            </div>
+
+            {/* Private Opportunities Section — visible ONLY to Admin */}
+            <div
+              className="rounded-2xl border-2 p-5 space-y-4"
+              style={{
+                borderColor: 'rgba(37, 211, 102, 0.45)',
+                backgroundColor: 'rgba(37, 211, 102, 0.08)',
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-serif font-bold text-lg" style={{ color: theme.brandText }}>
+                    Oportunidades na Comunidade
+                  </h3>
+                  <p className="text-xs mt-0.5" style={{ color: theme.textMuted }}>
+                    Marque abaixo no que você tem interesse de participar conosco.
+                  </p>
+                </div>
+                <span
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
+                  style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                >
+                  <Lock size={11} />
+                  <span>Visível só para a gestão</span>
+                </span>
+              </div>
+
+              <div className="space-y-2.5">
+                <label
+                  className="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors"
+                  style={{
+                    borderColor: opportunitiesForm.interestedLivesPodcasts
+                      ? '#25D366'
+                      : theme.inputBorder,
+                    backgroundColor: opportunitiesForm.interestedLivesPodcasts
+                      ? 'rgba(37, 211, 102, 0.14)'
+                      : theme.inputBg,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={opportunitiesForm.interestedLivesPodcasts}
+                    onChange={(e) =>
+                      setOpportunitiesForm((prev) => ({
+                        ...prev,
+                        interestedLivesPodcasts: e.target.checked,
+                      }))
+                    }
+                    className="mt-0.5 w-4 h-4 accent-emerald-500 rounded cursor-pointer shrink-0"
+                  />
+                  <span className="text-xs sm:text-sm font-medium leading-snug" style={{ color: theme.inputText }}>
+                    Quero participar de lives / podcasts (eventos online)
+                  </span>
+                </label>
+
+                <div
+                  className="rounded-xl border p-3 space-y-3 transition-colors"
+                  style={{
+                    borderColor: opportunitiesForm.interestedSupplierAssociado
+                      ? '#25D366'
+                      : theme.inputBorder,
+                    backgroundColor: opportunitiesForm.interestedSupplierAssociado
+                      ? 'rgba(37, 211, 102, 0.14)'
+                      : theme.inputBg,
+                  }}
+                >
+                  <label className="flex items-start gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={opportunitiesForm.interestedSupplierAssociado}
+                      onChange={(e) =>
+                        setOpportunitiesForm((prev) => ({
+                          ...prev,
+                          interestedSupplierAssociado: e.target.checked,
+                        }))
+                      }
+                      className="mt-0.5 w-4 h-4 accent-emerald-500 rounded cursor-pointer shrink-0"
+                    />
+                    <span className="text-xs sm:text-sm font-medium leading-snug" style={{ color: theme.inputText }}>
+                      Sou prestadora de serviços ou vendo produtos e quero fazer parte do{' '}
+                      <strong>&ldquo;Associado Damas&rdquo;</strong> como fornecedora
+                    </span>
+                  </label>
+
+                  {opportunitiesForm.interestedSupplierAssociado && (
+                    <div className="pl-7 space-y-1.5">
+                      <label className="block text-xs font-bold" style={{ color: theme.text }}>
+                        Como você pode contribuir sendo &ldquo;fornecedora&rdquo;? *
+                      </label>
+                      <p className="text-[11px] leading-relaxed" style={{ color: theme.textMuted }}>
+                        Para participar como fornecedora, é necessário oferecer benefícios extras,
+                        como descontos maiores ou diferenciais expressivos no atendimento ou venda
+                        do produto.
+                      </p>
+                      <textarea
+                        rows={3}
+                        required={opportunitiesForm.interestedSupplierAssociado}
+                        value={opportunitiesForm.supplierContribution}
+                        onChange={(e) =>
+                          setOpportunitiesForm((prev) => ({
+                            ...prev,
+                            supplierContribution: e.target.value,
+                          }))
+                        }
+                        placeholder="Ex: Posso oferecer 20% de desconto exclusivo para associadas, brinde especial, prioridade na agenda..."
+                        className="w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none resize-none"
+                        style={{
+                          backgroundColor: theme.inputBg,
+                          borderColor: '#25D366',
+                          color: theme.inputText,
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <label
+                  className="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors"
+                  style={{
+                    borderColor: opportunitiesForm.interestedInPersonEvents
+                      ? '#25D366'
+                      : theme.inputBorder,
+                    backgroundColor: opportunitiesForm.interestedInPersonEvents
+                      ? 'rgba(37, 211, 102, 0.14)'
+                      : theme.inputBg,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={opportunitiesForm.interestedInPersonEvents}
+                    onChange={(e) =>
+                      setOpportunitiesForm((prev) => ({
+                        ...prev,
+                        interestedInPersonEvents: e.target.checked,
+                      }))
+                    }
+                    className="mt-0.5 w-4 h-4 accent-emerald-500 rounded cursor-pointer shrink-0"
+                  />
+                  <span className="text-xs sm:text-sm font-medium leading-snug" style={{ color: theme.inputText }}>
+                    Tenho interesse em participar de eventos presenciais
+                  </span>
+                </label>
+
+                <label
+                  className="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors"
+                  style={{
+                    borderColor: opportunitiesForm.interestedSponsor
+                      ? '#25D366'
+                      : theme.inputBorder,
+                    backgroundColor: opportunitiesForm.interestedSponsor
+                      ? 'rgba(37, 211, 102, 0.14)'
+                      : theme.inputBg,
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={opportunitiesForm.interestedSponsor}
+                    onChange={(e) =>
+                      setOpportunitiesForm((prev) => ({
+                        ...prev,
+                        interestedSponsor: e.target.checked,
+                      }))
+                    }
+                    className="mt-0.5 w-4 h-4 accent-emerald-500 rounded cursor-pointer shrink-0"
+                  />
+                  <span className="text-xs sm:text-sm font-medium leading-snug" style={{ color: theme.inputText }}>
+                    Tenho interesse em ser apoiadora / patrocinadora do Damas em Movimento
+                  </span>
+                </label>
               </div>
             </div>
 

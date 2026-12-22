@@ -287,6 +287,7 @@ export default function App() {
             settings={activeSettings}
             categories={categories}
             brands={brands}
+            events={events}
             loading={loadingBrands}
             onNavigate={navigate}
           />
@@ -315,7 +316,7 @@ export default function App() {
           />
         )}
 
-        {route !== 'admin' && <Footer settings={activeSettings} />}
+        {route !== 'admin' && route !== 'site' && <Footer settings={activeSettings} />}
       </div>
     </div>
   );

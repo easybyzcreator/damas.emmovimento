@@ -458,6 +458,14 @@ h1, h2, h3, h4, h5, h6 {
   font-family: 'Lora', Georgia, serif !important;
 }
 
+.font-display-condensed {
+  font-family: 'Anton', 'Oswald', Impact, sans-serif !important;
+}
+
+.font-oswald {
+  font-family: 'Oswald', 'Roboto', sans-serif !important;
+}
+
 .force-dark-headings h1,
 .force-dark-headings h2,
 .force-dark-headings h3,
@@ -542,3 +550,97 @@ h1, h2, h3, h4, h5, h6 {
   }
 }
 
+/* Smooth compositor-only marquee animations for /site ("Damas em movimento") */
+@keyframes damas-marquee-left {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes damas-marquee-right {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.damas-marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: damas-marquee-left 34s linear infinite;
+}
+
+.damas-marquee-track-slow {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: damas-marquee-left 44s linear infinite;
+}
+
+.damas-marquee-track-reverse {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: damas-marquee-right 38s linear infinite;
+}
+
+.damas-marquee-group:hover .damas-marquee-track,
+.damas-marquee-group:hover .damas-marquee-track-slow,
+.damas-marquee-group:hover .damas-marquee-track-reverse {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .damas-marquee-track,
+  .damas-marquee-track-slow,
+  .damas-marquee-track-reverse {
+    animation: none;
+  }
+}
+
+/* Footer DAMAS emblem tile: rises from below into the 2nd "A" and floats continuously */
+@keyframes damas-logo-rise-in {
+  0% {
+    transform: translate3d(0, 145px, 0) rotate(-20deg) scale(0.7);
+    opacity: 0;
+  }
+  70% {
+    transform: translate3d(0, -10px, 0) rotate(3deg) scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes damas-logo-float {
+  0%, 100% {
+    transform: translate3d(0, -8px, 0) rotate(-8deg) scale(1);
+  }
+  50% {
+    transform: translate3d(0, 9px, 0) rotate(6deg) scale(1.06);
+  }
+}
+
+.damas-logo-rise {
+  will-change: transform, opacity;
+  animation: damas-logo-rise-in 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.damas-logo-float {
+  will-change: transform;
+  animation: damas-logo-float 3s ease-in-out infinite;
+  transition: transform 0.25s ease;
+}
+
+.damas-logo-float:hover {
+  animation-play-state: paused;
+  transform: scale(1.12) rotate(8deg);
+}

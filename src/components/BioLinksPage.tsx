@@ -6,6 +6,7 @@ import {
   Calendar,
   Check,
   Clock,
+  Crown,
   Globe,
   Handshake,
   Instagram,
@@ -16,7 +17,8 @@ import {
   Share2,
   Sparkles,
   Store,
-  Users,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -26,9 +28,21 @@ import {
   CommunityEvent,
   CommunitySettings,
 } from '../types';
-import { buildInstagramUrl, buildWhatsAppUrl } from '../utils/brDate';
+import { buildInstagramUrl, buildWhatsAppUrl, sanitizeExternalUrl } from '../utils/brDate';
+import { resolveAmbientAudioUrl, useAmbientMusic } from '../utils/ambientAudio';
 import { DEFAULT_FOUNDER_CONTENT } from '../utils/siteDefaults';
 import { PreRegisterModal } from './PreRegisterModal';
+import { WhatsAppIcon } from './WhatsAppIcon';
+
+const RIBBON_PHRASES = [
+  'Damas em movimento',
+  'Conexões reais',
+  'Negócios liderados por mulheres',
+  'Vitrine Pública de Marcas',
+  'Indicações qualificadas',
+  'Encontros presenciais',
+  'Empreendedorismo feminino',
+];
 
 interface BioLinksPageProps {
   settings: CommunitySettings;
@@ -69,6 +83,9 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
   const [preRegOpen, setPreRegOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<CommunityEvent | null>(null);
 
+  const musicUrl = useMemo(() => resolveAmbientAudioUrl(settings), [settings]);
+  const { musicPlaying, toggleMusic } = useAmbientMusic(musicUrl);
+
   const brandName = settings.brandName || 'Damas em movimento';
   const pwaLogo = '/icon-512.png';
   const brandLogo = settings.logo || pwaLogo;
@@ -98,6 +115,35 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
     const active = events.filter((ev) => ev.active !== false);
     return active.length > 0 ? active[0] : null;
   }, [events]);
+
+  const sponsorSlots = useMemo(() => {
+    const saved = Array.isArray(settings.bioSponsors) ? settings.bioSponsors : [];
+    return Array.from({ length: 6 }, (_, idx) => {
+      const item = saved[idx];
+      return {
+        id: item?.id || `sponsor_${idx + 1}`,
+        index: idx + 1,
+        name: (item?.name || '').trim(),
+        logo: (item?.logo || '').trim(),
+        url: item?.url ? sanitizeExternalUrl(item.url) : '',
+      };
+    });
+  }, [settings.bioSponsors]);
+
+  const footerWordmarkWords = useMemo(() => {
+    const raw = brandName.trim();
+    let globalIdx = 0;
+    return raw.split(/\s+/).map((word) => {
+      const chars = Array.from(word).map((char) => ({
+        char,
+        idx: globalIdx++,
+      }));
+      globalIdx++;
+      return { word, chars };
+    });
+  }, [brandName]);
+
+  const subtleWallpaperUrl = (settings.backgroundImage || '').trim();
 
   const handleShare = async () => {
     const shareUrl = typeof window !== 'undefined' ? window.location.href : '';
@@ -131,16 +177,29 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
 
   return (
     <div
-      className="min-h-screen w-full py-0 sm:py-8 px-0 sm:px-4 flex flex-col items-center justify-start"
+      className="min-h-screen w-full py-0 sm:py-8 px-0 sm:px-4 flex flex-col items-center justify-start relative"
       style={{
         background:
           'radial-gradient(circle at 18% 12%, rgba(21, 128, 61, 0.08) 0%, transparent 48%), radial-gradient(circle at 82% 86%, rgba(11, 59, 36, 0.07) 0%, transparent 50%), #EBF1ED',
       }}
     >
       {/* Centered Editorial Mobile-First Mini-Site Sheet */}
-      <main className="w-full max-w-[464px] bg-white sm:rounded-[2.25rem] sm:shadow-[0_24px_70px_rgba(10,41,24,0.14)] sm:border sm:border-[#0B3B24]/10 overflow-hidden flex flex-col">
+      <main className="relative w-full max-w-[464px] bg-[#FAFBF9] sm:rounded-[2.25rem] sm:shadow-[0_24px_70px_rgba(10,41,24,0.14)] sm:border sm:border-[#0B3B24]/10 overflow-hidden flex flex-col">
+        {/* Discreet WhatsApp-doodle community wallpaper behind the light content sections */}
+        {subtleWallpaperUrl && (
+          <div
+            className="absolute inset-0 z-0 pointer-events-none select-none bg-repeat bg-top"
+            style={{
+              backgroundImage: `url("${subtleWallpaperUrl}")`,
+              backgroundSize: '464px auto',
+              opacity: 0.2,
+            }}
+            aria-hidden="true"
+          />
+        )}
+
         {/* TOP SECTION: Hero Header following /site video header + lively floating tags + editorial lockup */}
-        <div className="p-3.5 sm:p-4 pb-0">
+        <div className="relative z-10 p-3.5 sm:p-4 pb-0">
           <section className="relative w-full min-h-[468px] rounded-[1.75rem] overflow-hidden bg-[#101813] shadow-[0_18px_42px_rgba(10,41,24,0.24)] flex flex-col justify-between p-4 sm:p-5">
             {/* Background Video identical to /site Header */}
             <div className="absolute inset-0 pointer-events-none select-none" aria-hidden="true">
@@ -181,8 +240,8 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
                   {cityLabel}
                 </span>
 
-                {/* Circular Damas Seal Badge */}
-                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-white p-1.5 shadow-[0_10px_28px_rgba(0,0,0,0.34)] border-2 border-white/95 overflow-hidden flex items-center justify-center">
+                {/* Circular Damas Seal Badge (+70% size) */}
+                <div className="w-24 h-24 sm:w-[108px] sm:h-[108px] rounded-full bg-white p-2 shadow-[0_12px_32px_rgba(0,0,0,0.38)] border-2 border-white/95 overflow-hidden flex items-center justify-center">
                   <img
                     src={brandLogo}
                     alt={brandName}
@@ -306,9 +365,9 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
                   rel="noopener noreferrer"
                   aria-label="WhatsApp"
                   title="WhatsApp"
-                  className="w-11 h-11 rounded-full border border-[#0B3B24]/18 bg-white hover:bg-[#EDF6F0] hover:border-[#0B3B24]/35 text-[#0B3B24] flex items-center justify-center transition-colors shadow-xs"
+                  className="w-11 h-11 rounded-full border border-[#25D366] bg-[#25D366] hover:bg-[#1ebe5d] text-white flex items-center justify-center transition-colors shadow-sm"
                 >
-                  <MessageCircle size={17} />
+                  <WhatsAppIcon size={20} className="text-white" />
                 </a>
               )}
               <button
@@ -331,15 +390,6 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('clube')}
-                aria-label="Clube das Membras"
-                title="Clube das Membras"
-                className="w-11 h-11 rounded-full border border-[#0B3B24]/18 bg-white hover:bg-[#EDF6F0] hover:border-[#0B3B24]/35 text-[#0B3B24] flex items-center justify-center transition-colors shadow-xs cursor-pointer"
-              >
-                <Users size={17} />
-              </button>
-              <button
-                type="button"
                 onClick={handleShare}
                 aria-label="Compartilhar"
                 title="Compartilhar"
@@ -352,7 +402,7 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
         </div>
 
         {/* PONTUAL BIO LINKS SECTION */}
-        <section className="px-4 sm:px-6 py-6 border-t border-[#0B3B24]/10 space-y-2.5">
+        <section className="relative z-10 px-4 sm:px-6 py-6 border-t border-[#0B3B24]/10 space-y-2.5">
           <div className="text-center mb-3.5">
             <h2 className="font-serif font-bold text-[1.45rem] text-[#0B3B24] leading-tight">
               Acesso Rápido
@@ -365,7 +415,7 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('vitrine')}
-            className="w-full min-h-[62px] rounded-2xl border border-[#0B3B24]/15 bg-[#F6FAF7] hover:bg-[#EBF4EE] hover:border-[#0B3B24]/35 px-4 py-3 flex items-center gap-3.5 text-left transition-all active:scale-[0.99] cursor-pointer group"
+            className="w-full min-h-[62px] rounded-2xl border border-[#0B3B24]/15 bg-white/88 backdrop-blur-[2px] hover:bg-white hover:border-[#0B3B24]/35 px-4 py-3 flex items-center gap-3.5 text-left transition-all active:scale-[0.99] cursor-pointer group shadow-[0_2px_10px_rgba(11,59,36,0.04)]"
           >
             <div className="w-10 h-10 rounded-xl bg-[#0B3B24] text-white flex items-center justify-center shrink-0">
               <Store size={18} />
@@ -386,18 +436,18 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
 
           <button
             type="button"
-            onClick={() => onNavigate('clube')}
-            className="w-full min-h-[62px] rounded-2xl border border-[#0B3B24]/15 bg-[#F6FAF7] hover:bg-[#EBF4EE] hover:border-[#0B3B24]/35 px-4 py-3 flex items-center gap-3.5 text-left transition-all active:scale-[0.99] cursor-pointer group"
+            onClick={() => onNavigate('querofazerparte')}
+            className="w-full min-h-[62px] rounded-2xl border border-[#15803D]/30 bg-[#EDF8F1]/92 backdrop-blur-[2px] hover:bg-[#E1F4E8] hover:border-[#15803D]/55 px-4 py-3 flex items-center gap-3.5 text-left transition-all active:scale-[0.99] cursor-pointer group shadow-[0_2px_10px_rgba(11,59,36,0.04)]"
           >
             <div className="w-10 h-10 rounded-xl bg-[#15803D] text-white flex items-center justify-center shrink-0">
-              <Users size={18} />
+              <Crown size={18} />
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[13.5px] font-bold text-[#0C261A] leading-tight">
-                Clube das Membras
+                Quero Fazer Parte · Planos & Anúncios
               </p>
-              <p className="text-[11.5px] text-[#476053] truncate mt-0.5">
-                Vitrine do Dia 24h, busca de colegas e área exclusiva
+              <p className="text-[11.5px] text-[#355A45] truncate mt-0.5">
+                Conheça a Comunidade, Associado Damas e espaços publicitários
               </p>
             </div>
             <ArrowRight
@@ -409,7 +459,7 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('site')}
-            className="w-full min-h-[62px] rounded-2xl border border-[#0B3B24]/15 bg-[#F6FAF7] hover:bg-[#EBF4EE] hover:border-[#0B3B24]/35 px-4 py-3 flex items-center gap-3.5 text-left transition-all active:scale-[0.99] cursor-pointer group"
+            className="w-full min-h-[62px] rounded-2xl border border-[#0B3B24]/15 bg-white/88 backdrop-blur-[2px] hover:bg-white hover:border-[#0B3B24]/35 px-4 py-3 flex items-center gap-3.5 text-left transition-all active:scale-[0.99] cursor-pointer group shadow-[0_2px_10px_rgba(11,59,36,0.04)]"
           >
             <div className="w-10 h-10 rounded-xl bg-white border border-[#0B3B24]/18 text-[#0B3B24] flex items-center justify-center shrink-0">
               <Globe size={18} />
@@ -479,29 +529,29 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
               href={whatsappAdvertiseUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full min-h-[62px] rounded-2xl border border-[#0B3B24]/15 bg-[#F6FAF7] hover:bg-[#EBF4EE] hover:border-[#0B3B24]/35 px-4 py-3 flex items-center gap-3.5 text-left transition-all active:scale-[0.99] group"
+              className="w-full min-h-[62px] rounded-2xl border border-[#25D366] bg-[#25D366] hover:bg-[#1ebe5d] px-4 py-3 flex items-center gap-3.5 text-left transition-all active:scale-[0.99] shadow-sm group"
             >
-              <div className="w-10 h-10 rounded-xl bg-white border border-[#0B3B24]/18 text-[#0B3B24] flex items-center justify-center shrink-0">
-                <Megaphone size={17} />
+              <div className="w-10 h-10 rounded-xl bg-white/20 text-white flex items-center justify-center shrink-0">
+                <WhatsAppIcon size={20} className="text-white" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[13.5px] font-bold text-[#0C261A] leading-tight">
+                <p className="text-[13.5px] font-extrabold text-white leading-tight">
                   Anuncie sua Marca no Site
                 </p>
-                <p className="text-[11.5px] text-[#476053] truncate mt-0.5">
-                  Espaços comerciais com destaque para o seu negócio
+                <p className="text-[11.5px] font-medium text-white/90 truncate mt-0.5">
+                  Fale no WhatsApp sobre os espaços comerciais
                 </p>
               </div>
               <ArrowRight
                 size={16}
-                className="text-[#15803D] shrink-0 transition-transform group-hover:translate-x-0.5"
+                className="text-white shrink-0 transition-transform group-hover:translate-x-0.5"
               />
             </a>
           )}
         </section>
 
         {/* ABOUT SECTION (matches image 3 editorial quote + summary) */}
-        <section className="px-4 sm:px-6 py-7 border-t border-[#0B3B24]/10 text-center space-y-5">
+        <section className="relative z-10 px-4 sm:px-6 py-7 border-t border-[#0B3B24]/10 text-center space-y-5">
           <div>
             <h2 className="font-serif font-bold text-[1.6rem] text-[#0B3B24] leading-tight">
               Sobre o Damas
@@ -511,7 +561,7 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
             </p>
           </div>
 
-          <div className="rounded-2xl bg-[#F3F8F5] border border-[#0B3B24]/10 px-5 py-5 space-y-2.5">
+          <div className="rounded-2xl bg-white/88 backdrop-blur-[2px] border border-[#0B3B24]/12 px-5 py-5 space-y-2.5 shadow-[0_2px_12px_rgba(11,59,36,0.04)]">
             <div className="flex justify-center text-[#15803D]">
               <Quote size={20} strokeWidth={1.8} />
             </div>
@@ -529,7 +579,7 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
         </section>
 
         {/* 4 PILLARS 2x2 GRID (matches images 3 & 4) */}
-        <section className="px-4 sm:px-6 py-7 border-t border-[#0B3B24]/10 space-y-5">
+        <section className="relative z-10 px-4 sm:px-6 py-7 border-t border-[#0B3B24]/10 space-y-5">
           <div className="text-center">
             <h2 className="font-serif font-bold text-[1.6rem] text-[#0B3B24] leading-tight">
               Nossos Pilares
@@ -545,9 +595,9 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
               return (
                 <div
                   key={pillar.title}
-                  className="rounded-2xl bg-[#F6FAF7] border border-[#0B3B24]/10 p-4 text-center flex flex-col items-center gap-2.5"
+                  className="rounded-2xl bg-white/88 backdrop-blur-[2px] border border-[#0B3B24]/12 p-4 text-center flex flex-col items-center gap-2.5 shadow-[0_2px_10px_rgba(11,59,36,0.04)]"
                 >
-                  <div className="w-10 h-10 rounded-full bg-white border border-[#15803D]/20 text-[#15803D] flex items-center justify-center shadow-xs">
+                  <div className="w-10 h-10 rounded-full bg-[#F2F8F4] border border-[#15803D]/20 text-[#15803D] flex items-center justify-center shadow-xs">
                     <Icon size={17} />
                   </div>
                   <h3 className="font-serif font-bold text-[14.5px] text-[#0B3B24] leading-snug">
@@ -562,7 +612,7 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
           </div>
 
           {/* Highlighted Site CTA Card (matches image 4) */}
-          <div className="rounded-2xl bg-[#F2F8F4] border border-[#0B3B24]/12 px-5 py-6 text-center space-y-4">
+          <div className="rounded-2xl bg-white/90 backdrop-blur-[2px] border border-[#0B3B24]/14 px-5 py-6 text-center space-y-4 shadow-[0_4px_14px_rgba(11,59,36,0.05)]">
             <h3
               className="font-serif font-bold text-[1.35rem] leading-snug text-[#0B3B24]"
               style={{ textWrap: 'balance' }}
@@ -581,7 +631,7 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
         </section>
 
         {/* FOUNDER PORTRAIT CARD (matches image 5) */}
-        <section className="px-4 sm:px-6 pb-7">
+        <section className="relative z-10 px-4 sm:px-6 pb-7">
           <div className="relative rounded-[1.75rem] overflow-hidden aspect-[4/3.6] bg-[#0B3B24] shadow-[0_14px_34px_rgba(10,41,24,0.18)] border border-[#0B3B24]/10">
             <img
               src={founderImage}
@@ -612,8 +662,122 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
           </div>
         </section>
 
-        {/* INTEGRATED FOREST-GREEN FOOTER (matches image 5) */}
-        <footer className="bg-[#0A2918] text-white px-6 pt-8 pb-9 text-center space-y-5">
+        {/* ANIMATED SLANTED GREEN MARQUEE RIBBON (identical to /site) */}
+        <div className="relative z-10 w-full py-2 overflow-hidden">
+          <div
+            className="relative z-10 w-[108%] -ml-[4%] py-3 overflow-hidden bg-[#25D366] border-y border-[#0B3B24]/15 shadow-md select-none"
+            style={{ transform: 'rotate(-1.35deg)' }}
+            aria-hidden="true"
+          >
+            <div className="overflow-hidden w-full">
+              <motion.div
+                className="flex w-max items-center will-change-transform"
+                animate={{ x: ['0%', '-50%'] }}
+                transition={{
+                  repeat: Infinity,
+                  repeatType: 'loop',
+                  duration: 24,
+                  ease: 'linear',
+                }}
+              >
+                {[0, 1].map((half) => (
+                  <div key={half} className="flex items-center shrink-0">
+                    {[0, 1].map((rep) => (
+                      <div key={`${half}-${rep}`} className="flex items-center gap-6 pr-6 shrink-0">
+                        {RIBBON_PHRASES.map((phrase, idx) => (
+                          <span
+                            key={`${half}-${rep}-${idx}`}
+                            className="inline-flex items-center gap-6 text-[11.5px] sm:text-xs font-serif font-bold uppercase tracking-[0.12em] text-[#072616] whitespace-nowrap"
+                          >
+                            <span>{phrase}</span>
+                            <span className="text-[#0B3B24]/55 text-[10px]">✦</span>
+                          </span>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </motion.div>
+            </div>
+          </div>
+        </div>
+
+        {/* 6 SPONSORS BLOCK (3 per row) — between ribbon and footer */}
+        <section className="relative z-10 px-4 sm:px-6 pt-6 pb-8 space-y-4">
+          <div className="text-center">
+            <h2 className="font-serif font-bold text-[1.45rem] text-[#0B3B24] leading-tight">
+              Patrocinadores
+            </h2>
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#15803D] mt-1">
+              Marcas que apoiam o movimento
+            </p>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            {sponsorSlots.map((slot) => {
+              if (slot.logo) {
+                const cardInner = (
+                  <div className="aspect-square w-full rounded-2xl bg-white border-2 border-[#0B3B24]/35 p-2 flex items-center justify-center shadow-xs hover:border-[#15803D] hover:shadow-md transition-all overflow-hidden">
+                    <img
+                      src={slot.logo}
+                      alt={slot.name || `Patrocinador ${slot.index}`}
+                      referrerPolicy="no-referrer"
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                );
+
+                return slot.url ? (
+                  <a
+                    key={slot.id}
+                    href={slot.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={slot.name || `Patrocinador ${slot.index}`}
+                    className="block active:scale-[0.98] transition-transform"
+                  >
+                    {cardInner}
+                  </a>
+                ) : (
+                  <div key={slot.id} title={slot.name || `Patrocinador ${slot.index}`}>
+                    {cardInner}
+                  </div>
+                );
+              }
+
+              const emptyContent = (
+                <div className="aspect-square w-full rounded-2xl border-2 border-dashed border-[#0B3B24]/25 bg-[#F6FAF7] hover:bg-[#ECF5EF] hover:border-[#15803D]/50 p-2 flex flex-col items-center justify-center text-center gap-1 transition-colors">
+                  <span className="text-[9.5px] font-extrabold uppercase tracking-[0.14em] text-[#15803D] tabular-nums">
+                    0{slot.index}
+                  </span>
+                  <span className="text-[10px] font-semibold text-[#476053] leading-tight">
+                    Patrocinador
+                  </span>
+                </div>
+              );
+
+              return whatsappAdvertiseUrl ? (
+                <a
+                  key={slot.id}
+                  href={whatsappAdvertiseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Quero patrocinar"
+                  className="block active:scale-[0.98] transition-transform"
+                >
+                  {emptyContent}
+                </a>
+              ) : (
+                <div key={slot.id}>{emptyContent}</div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* INTEGRATED FOREST-GREEN FOOTER (matches image 5 + kinetic animated wordmark from /site) */}
+        <footer className="relative z-10 bg-[#0A2918] text-white px-5 sm:px-6 pt-8 pb-9 text-center space-y-5 overflow-hidden">
           <div className="flex justify-center">
             <button
               type="button"
@@ -643,9 +807,9 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="WhatsApp"
-                className="w-10 h-10 rounded-full border border-white/25 hover:border-[#4ADE80] hover:text-[#4ADE80] text-white/90 flex items-center justify-center transition-colors"
+                className="w-10 h-10 rounded-full border border-[#25D366] bg-[#25D366] hover:bg-[#1ebe5d] text-white flex items-center justify-center transition-colors shadow-sm"
               >
-                <MessageCircle size={16} />
+                <WhatsAppIcon size={19} className="text-white" />
               </a>
             )}
             <button
@@ -664,14 +828,42 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
             >
               <Globe size={16} />
             </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('clube')}
-              aria-label="Clube das Membras"
-              className="w-10 h-10 rounded-full border border-white/25 hover:border-[#4ADE80] hover:text-[#4ADE80] text-white/90 flex items-center justify-center transition-colors cursor-pointer"
+          </div>
+
+          {/* Kinetic Animated Display Wordmark — same smooth autonomous wave motion as /site footer */}
+          <div className="relative py-2.5 flex items-center justify-center overflow-visible">
+            <p
+              style={{
+                fontSize: 'clamp(2.15rem, 10.6vw, 2.85rem)',
+              }}
+              aria-label={brandName}
+              className="font-display-condensed uppercase text-center text-[#F7F5EE] tracking-[-0.015em] leading-[0.95] select-none flex flex-wrap items-center justify-center gap-x-[0.22em] gap-y-[0.06em]"
             >
-              <Users size={16} />
-            </button>
+              {footerWordmarkWords.map((wordObj, wIdx) => (
+                <span
+                  key={`${wordObj.word}-${wIdx}`}
+                  className="inline-flex items-baseline whitespace-nowrap"
+                >
+                  {wordObj.chars.map(({ char, idx }) => (
+                    <motion.span
+                      key={idx}
+                      animate={{
+                        y: ['0em', '-0.11em', '0.04em', '0em'],
+                      }}
+                      transition={{
+                        duration: 2.9,
+                        repeat: Infinity,
+                        ease: 'easeInOut',
+                        delay: idx * 0.085,
+                      }}
+                      className="inline-block will-change-transform"
+                    >
+                      {char}
+                    </motion.span>
+                  ))}
+                </span>
+              ))}
+            </p>
           </div>
 
           <div className="border-t border-white/15 pt-5 flex flex-col items-center gap-2">
@@ -782,37 +974,59 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
                 )}
 
                 <div className="pt-2 flex flex-col gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedEvent(null);
-                      onNavigate('clube');
-                    }}
-                    className="w-full min-h-[46px] px-5 py-3 rounded-full bg-[#0B3B24] hover:bg-[#115535] text-white text-xs font-extrabold uppercase tracking-[0.14em] flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                  >
-                    <span>Confirmar no Clube</span>
-                    <ArrowRight size={14} />
-                  </button>
                   {whatsappGeneralUrl && (
                     <a
                       href={buildWhatsAppUrl(
                         adminWhatsappRaw,
-                        `Olá! Vi o evento "${selectedEvent.title}" (${selectedEvent.dateBr}) no link da bio do ${brandName} e gostaria de saber mais informações.`
+                        `Olá! Vi o evento "${selectedEvent.title}" (${selectedEvent.dateBr}) no link da bio do ${brandName} e gostaria de saber como participar.`
                       )}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full min-h-[44px] px-5 py-2.5 rounded-full border border-[#0B3B24]/20 bg-[#F6FAF7] hover:bg-[#EAF4EE] text-[#0B3B24] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                      className="w-full min-h-[46px] px-5 py-3 rounded-full bg-[#25D366] hover:bg-[#1ebe5d] text-white text-xs font-extrabold uppercase tracking-[0.14em] flex items-center justify-center gap-2 transition-colors shadow-sm"
                     >
-                      <MessageCircle size={14} className="text-[#15803D]" />
-                      <span>Tirar Dúvidas no WhatsApp</span>
+                      <WhatsAppIcon size={17} className="text-white" />
+                      <span>Informações no WhatsApp</span>
                     </a>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedEvent(null);
+                      onNavigate('querofazerparte');
+                    }}
+                    className="w-full min-h-[44px] px-5 py-2.5 rounded-full border border-[#0B3B24]/20 bg-[#F6FAF7] hover:bg-[#EAF4EE] text-[#0B3B24] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <span>Conhecer Planos da Comunidade</span>
+                    <ArrowRight size={14} className="text-[#15803D]" />
+                  </button>
                 </div>
               </div>
             </motion.div>
           </div>
         )}
       </AnimatePresence>
+
+      {/* Floating ambient music toggle button */}
+      {musicUrl && (
+        <button
+          type="button"
+          onClick={toggleMusic}
+          aria-label={musicPlaying ? 'Silenciar música ambiente' : 'Ativar música ambiente'}
+          className="fixed bottom-4 right-4 z-[70] inline-flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-[#082416]/90 hover:bg-[#0B3B24] text-white text-[11px] font-bold tracking-wide shadow-[0_12px_28px_rgba(0,0,0,0.28)] border border-white/20 backdrop-blur-md transition-all cursor-pointer"
+        >
+          {musicPlaying ? (
+            <>
+              <Volume2 size={15} className="text-[#4ADE80]" />
+              <span>Som ligado</span>
+            </>
+          ) : (
+            <>
+              <VolumeX size={15} className="text-white/75" />
+              <span>Ativar som</span>
+            </>
+          )}
+        </button>
+      )}
 
       {/* Pre-Registration Modal ("Quero Fazer Parte") */}
       <PreRegisterModal

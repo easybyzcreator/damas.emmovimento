@@ -71,9 +71,11 @@ input[type="number"] {
   color: #ffffff;
 }
 
-/* Headings follow the surface's --text-color variable so white/light cards automatically switch headings back to crisp black */
-:where(.admin-dark-mode) :where(h1, h2, h3, h4, h5, h6) {
-  color: var(--text-color, #ffffff);
+/* Headings follow the surface's --text-color variable while yielding cleanly to explicit Tailwind text-* utilities (e.g. inside LiveThemePreview) */
+@layer base {
+  :where(.admin-dark-mode) :where(h1, h2, h3, h4, h5, h6) {
+    color: var(--text-color, #ffffff);
+  }
 }
 
 .admin-dark-mode .glass {
@@ -123,6 +125,91 @@ input[type="number"] {
 .admin-dark-mode :where(.glass) option {
   background-color: #1a1614;
   color: #ffffff;
+}
+
+/* Admin Panel Main Cards ONLY: frosted milky-white glass (high legibility, dark text) while keeping Sidebar dark */
+.admin-light-cards .glass {
+  --text-color: #111827;
+  background-color: rgba(252, 252, 250, 0.86) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #111827;
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 18px 40px rgba(0, 0, 0, 0.2);
+}
+
+.admin-light-cards .glass :where(h1, h2, h3, h4, h5, h6):not(.live-preview-viewport):not(.live-preview-viewport *) {
+  color: #111827;
+}
+
+.admin-light-cards .glass :where(
+  .text-black,
+  .text-gray-900,
+  .text-gray-800,
+  .text-gray-700,
+  .text-stone-900,
+  .text-stone-800,
+  .text-stone-700
+):not(.live-preview-viewport):not(.live-preview-viewport *) {
+  color: #111827;
+}
+
+.admin-light-cards .glass :where(
+  .text-gray-600,
+  .text-gray-500,
+  .text-stone-600,
+  .text-stone-500
+):not(.live-preview-viewport):not(.live-preview-viewport *) {
+  color: #4b5563;
+}
+
+.admin-light-cards .glass :where(.text-gray-400, .text-stone-400):not(.live-preview-viewport):not(.live-preview-viewport *) {
+  color: #6b7280;
+}
+
+/* Deepen light pastel accent text inside frosted-white admin cards so badges & labels stay crisp */
+.admin-light-cards .glass :where(.text-emerald-300, .text-emerald-200, .text-green-300):not(.live-preview-viewport):not(.live-preview-viewport *) {
+  color: #047857;
+}
+
+.admin-light-cards .glass :where(.text-amber-300, .text-amber-200):not(.live-preview-viewport):not(.live-preview-viewport *) {
+  color: #b45309;
+}
+
+.admin-light-cards .glass :where(.text-sky-300, .text-blue-300):not(.live-preview-viewport):not(.live-preview-viewport *) {
+  color: #0369a1;
+}
+
+.admin-light-cards .glass :where(.text-red-300, .text-red-400):not(.live-preview-viewport):not(.live-preview-viewport *) {
+  color: #b91c1c;
+}
+
+.admin-light-cards .glass :where(.text-purple-300):not(.live-preview-viewport):not(.live-preview-viewport *) {
+  color: #6d28d9;
+}
+
+/* Crisp subtle neutral borders inside frosted-white admin cards (overrides pale dark-mode theme.primaryBorder) */
+.admin-light-cards .glass :where(.border, .border-t, .border-b, .border-l, .border-r):not(.live-preview-viewport):not(.live-preview-viewport *):not([class*="border-emerald"]):not([class*="border-green"]):not([class*="border-red"]):not([class*="border-amber"]):not([class*="border-blue"]):not([class*="border-sky"]):not([class*="border-purple"]):not([class*="border-pink"]) {
+  border-color: rgba(15, 23, 42, 0.16) !important;
+}
+
+/* Crisp light inputs, textareas, and selects inside frosted-white admin cards */
+.admin-light-cards .glass input:where(:not([type="color"]):not([type="checkbox"]):not([type="radio"]):not([type="file"])):not(.live-preview-viewport *),
+.admin-light-cards .glass textarea:not(.live-preview-viewport *),
+.admin-light-cards .glass select:not(.live-preview-viewport *) {
+  background-color: rgba(255, 255, 255, 0.96);
+  border-color: rgba(15, 23, 42, 0.2);
+  color: #111827;
+}
+
+.admin-light-cards .glass input:not(.live-preview-viewport *)::placeholder,
+.admin-light-cards .glass textarea:not(.live-preview-viewport *)::placeholder {
+  color: #6b7280;
+}
+
+.admin-light-cards .glass option:not(.live-preview-viewport *) {
+  background-color: #ffffff;
+  color: #111827;
 }
 
 /* Boost semi-transparent light boxes inside dark glass to crisp ivory/white so they never look muddy gray */

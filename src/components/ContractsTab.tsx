@@ -765,7 +765,7 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
                           color: theme.buttonContrast,
                           borderColor: theme.buttonBg,
                         }
-                      : { borderColor: theme.primaryBorder, color: theme.text }
+                      : { borderColor: theme.primaryBorder }
                   }
                 >
                   {opt.label}

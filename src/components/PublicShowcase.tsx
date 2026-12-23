@@ -30,6 +30,7 @@ import {
 } from '../utils/brDate';
 import { PwaInstallBanner } from './PwaInstallBanner';
 import { PreRegisterModal } from './PreRegisterModal';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 interface PublicShowcaseProps {
   settings: CommunitySettings;
@@ -185,8 +186,8 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
   if (showingIntro) {
     return (
       <div
-        className={`flex-grow flex flex-col items-center justify-center gap-4 px-4 pt-6 pb-4 select-none ${
-          onIntroVisibilityChange ? '' : 'min-h-screen bg-[#061E12]/42'
+        className={`flex-grow min-h-[100svh] flex flex-col items-center justify-center gap-3.5 px-4 py-4 select-none ${
+          onIntroVisibilityChange ? '' : 'bg-[#061E12]/42'
         }`}
       >
         {/* PWA Install Banner positioned cleanly at the top of the welcome screen */}
@@ -195,12 +196,12 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
         <motion.div
           initial={{ opacity: 0, y: 18, scale: 0.97 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          className="w-full max-w-md rounded-[2.5rem] border border-[#4ADE80]/25 shadow-2xl p-8 flex flex-col items-center text-center space-y-5 text-white"
+          className="w-full max-w-md rounded-[2.25rem] border border-[#4ADE80]/25 shadow-2xl px-7 py-6 sm:px-8 sm:py-7 flex flex-col items-center text-center space-y-4 text-white"
           style={{ background: FOREST_GRADIENT }}
         >
           <div
             onClick={handleLogoTap}
-            className="w-[144px] h-[144px] rounded-full p-1.5 shadow-xl flex items-center justify-center overflow-hidden border-2 border-[#4ADE80]/80 bg-white cursor-default"
+            className="w-[122px] h-[122px] sm:w-[132px] sm:h-[132px] rounded-full p-1.5 shadow-xl flex items-center justify-center overflow-hidden border-2 border-[#4ADE80]/80 bg-white cursor-default"
           >
             <img
               src={settings.logo || '/icon-512.png'}
@@ -210,37 +211,37 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
             />
           </div>
 
-          <div className="space-y-3">
-            <h1 className="text-3xl font-serif font-bold tracking-tight text-white">
+          <div className="space-y-2.5">
+            <h1 className="text-[1.8rem] sm:text-3xl font-serif font-bold tracking-tight leading-tight text-white">
               {settings.introTitle || settings.brandName || 'Damas em movimento'}
             </h1>
 
-            <div className="flex items-center justify-center gap-3 py-1">
-              <div className="h-[1px] w-12 bg-[#4ADE80]/55" />
+            <div className="flex items-center justify-center gap-3 py-0.5">
+              <div className="h-[1px] w-11 bg-[#4ADE80]/55" />
               <div className="w-2.5 h-2.5 rounded-full bg-[#4ADE80]" />
-              <div className="h-[1px] w-12 bg-[#4ADE80]/55" />
+              <div className="h-[1px] w-11 bg-[#4ADE80]/55" />
             </div>
 
-            <p className="text-3xl font-script font-normal py-0.5 text-[#ECFDF5]">
+            <p className="text-[1.75rem] sm:text-3xl font-script font-normal leading-tight text-[#ECFDF5]">
               {settings.introSubtitle || 'Conectadas para crescer'}
             </p>
 
-            <p className="text-sm max-w-xs font-medium italic mx-auto text-[#D1E7DB]">
+            <p className="text-sm max-w-xs font-medium italic leading-relaxed mx-auto text-[#D1E7DB]">
               {settings.introDescription ||
                 'Explore nossa vitrine de marcas femininas, conheça empreendedoras de confiança e fale direto pelo WhatsApp.'}
             </p>
           </div>
 
-          <div className="w-full pt-2 space-y-3">
+          <div className="w-full pt-1.5 space-y-2.5">
             <button
               type="button"
               onClick={() => setIntroDismissed(true)}
-              className="w-full min-h-[54px] py-4 px-6 rounded-full font-extrabold text-sm tracking-widest uppercase shadow-xl hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer bg-[#25D366] hover:bg-[#1ebe5d] text-[#072616]"
+              className="w-full min-h-[50px] py-3.5 px-6 rounded-full font-extrabold text-sm tracking-widest uppercase shadow-xl hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer bg-[#25D366] hover:bg-[#1ebe5d] text-[#072616]"
             >
               {settings.introButtonText || 'EXPLORAR VITRINE'}
             </button>
 
-            <p className="text-[10px] font-mono font-bold tracking-widest uppercase pt-1 text-[#9CC5B0]">
+            <p className="text-[10px] font-mono font-bold tracking-widest uppercase pt-0.5 text-[#9CC5B0]">
               {settings.introBottomText || 'DAMAS EM MOVIMENTO · VITRINE DE MARCAS'}
             </p>
           </div>
@@ -248,6 +249,8 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
       </div>
     );
   }
+
+  const categoryHeadingColor = (settings.categoryTextColor || '').trim() || '#0C261A';
 
   // --- MAIN EDITORIAL VITRINE (COHESIVE WITH /site) ---
   return (
@@ -467,7 +470,10 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
           groupedByCategory.map((group) => (
             <section key={group.id} id={`area-${group.id}`} className="space-y-4 scroll-mt-20">
               <div className="flex flex-col items-center text-center space-y-1.5">
-                <h2 className="text-2xl sm:text-[26px] font-serif font-bold tracking-tight text-[#0C261A]">
+                <h2
+                  className="text-2xl sm:text-[26px] font-serif font-bold tracking-tight"
+                  style={{ color: categoryHeadingColor }}
+                >
                   {group.title}
                 </h2>
                 <div className="h-[2px] w-14 rounded-full bg-[#15803D]/55" />
@@ -488,8 +494,8 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
                       className="rounded-3xl border-2 border-dashed border-[#15803D]/35 hover:border-[#15803D]/65 bg-white p-2.5 sm:p-3.5 shadow-sm hover:shadow-xl transition-all cursor-pointer flex flex-col justify-between"
                     >
                       <div>
-                        {/* 1:1 Square Brand Photo on Crisp White */}
-                        <div className="w-full aspect-square rounded-2xl overflow-hidden border border-[#0C261A]/8 bg-white mb-2.5 shadow-xs">
+                        {/* 1:1 Square Brand Photo on Crisp White with Strong Border */}
+                        <div className="w-full aspect-square rounded-2xl overflow-hidden border-2 border-[#0B3B24]/45 bg-white mb-2.5 shadow-xs">
                           <img
                             src={brand.logo || '/icon-512.png'}
                             alt={brand.brandName}
@@ -499,40 +505,41 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
                           />
                         </div>
 
-                        <div className="px-0.5 space-y-1.5">
-                          <div className="flex flex-col items-center text-center space-y-1.5 pt-0.5 pb-0.5">
-                            <h3 className="text-base sm:text-lg font-playfair font-bold tracking-tight leading-tight line-clamp-2 text-center text-[#0C261A]">
+                        <div className="px-0.5 space-y-1 text-center">
+                          <div className="flex flex-col items-center text-center space-y-1 pt-0.5">
+                            <h3 className="text-[15px] sm:text-lg font-playfair font-bold tracking-tight leading-tight line-clamp-2 text-center text-[#0C261A]">
                               {brand.brandName}
                             </h3>
                             <div className="h-[1px] w-10 bg-[#15803D]/35" />
                           </div>
-                          <p className="text-[11px] font-bold truncate text-left text-[#15803D]">
+                          <p className="text-xs font-bold truncate text-center text-[#15803D]">
                             {brand.ownerName}
                           </p>
-                          {(brand.servicesSummary || brand.bio) && (
-                            <p className="text-[11px] leading-snug line-clamp-2 text-left text-[#435D50]">
-                              {brand.servicesSummary || brand.bio}
-                            </p>
-                          )}
                         </div>
                       </div>
 
-                      <div className="pt-3 mt-2 space-y-1.5">
+                      <div className="pt-3 mt-1.5 grid grid-cols-2 gap-2">
                         <a
                           href={waLink}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="w-full py-2.5 px-3 rounded-full text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-xs transition-all active:scale-95 bg-[#0B3B24] hover:bg-[#115535] text-white"
+                          aria-label={`Falar com ${brand.brandName} no WhatsApp`}
+                          title="Falar no WhatsApp"
+                          className="h-10 px-3 rounded-full flex items-center justify-center shadow-xs transition-all active:scale-95 bg-[#25D366] hover:bg-[#1ebe5d] text-white"
                         >
-                          <MessageCircle size={13} />
-                          <span>WhatsApp</span>
+                          <WhatsAppIcon size={20} className="text-white" />
                         </a>
-                        <div className="text-center">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#15803D] hover:underline">
-                            + Detalhes
-                          </span>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedBrand(brand);
+                          }}
+                          className="h-10 px-3 rounded-full border-2 border-[#0B3B24]/30 bg-[#F4F8F5] hover:bg-[#E7F2EB] hover:border-[#0B3B24]/50 text-[#0B3B24] text-[11px] font-extrabold uppercase tracking-wider flex items-center justify-center transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+                        >
+                          Ver +
+                        </button>
                       </div>
                     </motion.article>
                   );
@@ -619,7 +626,7 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
               <div className="p-5 sm:p-6 overflow-y-auto space-y-4">
                 {/* Compact Header: Square Logo beside Brand Info */}
                 <div className="flex items-center gap-4 pr-8">
-                  <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-2xl overflow-hidden border border-[#0C261A]/10 bg-white shadow-xs">
+                  <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-2xl overflow-hidden border-2 border-[#0B3B24]/50 bg-white shadow-xs">
                     <img
                       src={selectedBrand.logo || '/icon-512.png'}
                       alt={selectedBrand.brandName}
@@ -695,9 +702,9 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
                     )}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full py-3.5 px-5 rounded-full font-bold text-xs uppercase tracking-widest shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.99] bg-[#0B3B24] hover:bg-[#115535] text-white"
+                    className="w-full py-3.5 px-5 rounded-full font-extrabold text-xs uppercase tracking-widest shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.99] bg-[#25D366] hover:bg-[#1ebe5d] text-white"
                   >
-                    <MessageCircle size={16} />
+                    <WhatsAppIcon size={18} className="text-white" />
                     <span>Chamar no WhatsApp</span>
                   </a>
 

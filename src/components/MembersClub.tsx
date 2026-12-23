@@ -54,6 +54,7 @@ import { getBrandTheme } from '../utils/brandTheme';
 import { PreRegisterModal } from './PreRegisterModal';
 import { exportClubContactsExcel } from '../utils/excelExport';
 import { WhatsAppGroupNotifyModal } from './WhatsAppGroupNotifyModal';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 const SERVICE_MODE_LABELS: Record<string, string> = {
   presencial: 'Presencial',
@@ -115,7 +116,7 @@ const DailyPostCard: React.FC<{
             alt={post.brandName}
             loading="lazy"
             decoding="async"
-            className="w-12 h-12 rounded-full object-cover border-2 shrink-0 bg-white"
+            className="w-12 h-12 rounded-2xl object-cover border-2 shrink-0 bg-white shadow-xs"
             style={{ borderColor: '#25D366' }}
           />
           <div className="min-w-0 flex-1">
@@ -251,9 +252,9 @@ const DailyPostCard: React.FC<{
               href={waUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="justify-center px-4 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-md transition-all active:scale-95 bg-[#25D366] hover:bg-[#1ebe5d] text-[#072616]"
+              className="justify-center px-4 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-md transition-all active:scale-95 bg-[#25D366] hover:bg-[#1ebe5d] text-white"
             >
-              <MessageCircle size={15} className="shrink-0" />
+              <WhatsAppIcon size={17} className="text-white" />
               <span>Chamar no WhatsApp</span>
             </a>
           </div>
@@ -703,13 +704,13 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
         >
           <div className="text-center space-y-3">
             <div
-              className="w-20 h-20 rounded-full mx-auto p-1 border-2 overflow-hidden shadow-lg"
-              style={{ borderColor: theme.primary, backgroundColor: theme.cardBgSolid }}
+              className="w-20 h-20 rounded-2xl mx-auto p-1.5 border-2 overflow-hidden shadow-lg bg-white"
+              style={{ borderColor: theme.primary }}
             >
               <img
                 src={settings.logo || '/icon-512.png'}
                 alt={settings.brandName}
-                className="w-full h-full object-cover rounded-full"
+                className="w-full h-full object-contain rounded-xl"
               />
             </div>
             <div>
@@ -833,7 +834,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
               <img
                 src={myBrand?.logo || settings.logo || '/icon-192.png'}
                 alt={session.name}
-                className="w-[56px] h-[56px] sm:w-[60px] sm:h-[60px] rounded-full object-cover border-2 shrink-0 bg-white shadow-md"
+                className="w-[56px] h-[56px] sm:w-[60px] sm:h-[60px] rounded-2xl object-cover border-2 shrink-0 bg-white shadow-md"
                 style={{ borderColor: '#25D366' }}
               />
               <div className="min-w-0">
@@ -996,12 +997,17 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
             {featuredEvent && (
               <div className="rounded-3xl border-2 border-[#0B3B24] bg-white text-[#0C261A] p-5 sm:p-6 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5">
                 <div className="space-y-2">
-                  <div className="inline-flex items-center gap-2 text-[#15803D]">
-                    <Calendar size={16} className="shrink-0" />
-                    <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] sm:tracking-[0.18em] leading-snug">
-                      Próximo Evento · {featuredEvent.dateBr}{' '}
-                      {featuredEvent.timeBr && `às ${featuredEvent.timeBr}`}
-                    </span>
+                  <div className="space-y-1 text-[#15803D]">
+                    <div className="inline-flex items-center gap-1.5">
+                      <Calendar size={15} className="shrink-0" />
+                      <span className="text-[11px] font-extrabold uppercase tracking-[0.16em] leading-none">
+                        Próximo Evento
+                      </span>
+                    </div>
+                    <p className="text-xs sm:text-[13px] font-bold text-[#0B3B24] leading-snug tabular-nums">
+                      {featuredEvent.dateBr}
+                      {featuredEvent.timeBr ? ` às ${featuredEvent.timeBr}` : ''}
+                    </p>
                   </div>
                   <h2
                     className="font-serif font-bold text-xl sm:text-2xl leading-snug text-[#0C261A]"
@@ -1066,9 +1072,9 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                   <button
                     type="button"
                     onClick={() => openClubWhatsAppNotify()}
-                    className="w-full sm:w-auto justify-center px-4 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-2 cursor-pointer shadow-sm transition-colors bg-[#25D366] hover:bg-[#1ebe5d] text-[#072616]"
+                    className="w-full sm:w-auto justify-center px-4 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-2 cursor-pointer shadow-sm transition-colors bg-[#25D366] hover:bg-[#1ebe5d] text-white"
                   >
-                    <MessageCircle size={15} className="shrink-0" />
+                    <WhatsAppIcon size={17} className="text-white" />
                     <span>Avisar no Grupo do Whats</span>
                   </button>
                   <button
@@ -1091,9 +1097,9 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                     <button
                       type="button"
                       onClick={() => openClubWhatsAppNotify()}
-                      className="px-3.5 py-2 rounded-xl text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-sm cursor-pointer bg-[#25D366] hover:bg-[#1ebe5d] text-[#072616]"
+                      className="px-3.5 py-2 rounded-xl text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-sm cursor-pointer bg-[#25D366] hover:bg-[#1ebe5d] text-white"
                     >
-                      <MessageCircle size={14} className="shrink-0" />
+                      <WhatsAppIcon size={15} className="text-white" />
                       <span>Avisar Agora</span>
                     </button>
                     <button
@@ -1350,7 +1356,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                   type="text"
                   value={dirSearch}
                   onChange={(e) => setDirSearch(e.target.value)}
-                  placeholder="Digite nome, marca, palavra-chave ou serviço..."
+                  placeholder="Buscar nome, marca ou serviço..."
                   className="w-full px-3 py-3 text-sm bg-transparent outline-none text-[#0C261A] placeholder:text-[#5B7367]"
                 />
                 {dirSearch && (
@@ -1365,12 +1371,12 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 )}
               </div>
 
-              {/* Single-row horizontal swipe strip on mobile; clean wrap on desktop */}
-              <div className="flex overflow-x-auto sm:flex-wrap items-center gap-2 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {/* Clean wrapped category buttons so everything stays visible inside the card on mobile & desktop */}
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   onClick={() => setDirCatId('all')}
-                  className={`shrink-0 whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
+                  className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold border cursor-pointer transition-all ${
                     dirCatId === 'all'
                       ? 'bg-[#0B3B24] text-white border-[#0B3B24] shadow-xs'
                       : 'bg-[#F5F9F6] text-[#0C261A] border-[#0B3B24]/25 hover:bg-[#E7F1EB]'
@@ -1386,7 +1392,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                       key={cat.id}
                       type="button"
                       onClick={() => setDirCatId(cat.id)}
-                      className={`shrink-0 whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
+                      className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold border cursor-pointer transition-all ${
                         dirCatId === cat.id
                           ? 'bg-[#0B3B24] text-white border-[#0B3B24] shadow-xs'
                           : 'bg-[#F5F9F6] text-[#0C261A] border-[#0B3B24]/25 hover:bg-[#E7F1EB]'
@@ -1429,7 +1435,13 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                     );
                     const instaUrl = buildInstagramUrl(brand.instagram);
                     const siteUrl = sanitizeExternalUrl(brand.website);
-                    const hasBothSecondary = Boolean(instaUrl && siteUrl);
+                    const contactBtnCount = 1 + (instaUrl ? 1 : 0) + (siteUrl ? 1 : 0);
+                    const contactGridCols =
+                      contactBtnCount === 3
+                        ? 'grid-cols-3'
+                        : contactBtnCount === 2
+                          ? 'grid-cols-2'
+                          : 'grid-cols-1';
                     const hasDistinctBio =
                       Boolean(brand.bio?.trim()) &&
                       brand.bio.trim() !== (brand.servicesSummary || '').trim();
@@ -1447,7 +1459,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                               alt={brand.brandName}
                               loading="lazy"
                               decoding="async"
-                              className="w-16 h-16 rounded-2xl object-cover border border-[#0B3B24]/20 bg-white shrink-0 shadow-xs"
+                              className="w-16 h-16 rounded-2xl object-cover border-2 border-[#0B3B24]/50 bg-white shrink-0 shadow-xs"
                             />
                             <div className="min-w-0 flex-1">
                               <h3
@@ -1517,47 +1529,46 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                           )}
                         </div>
 
-                        {/* Full Contact Actions (WhatsApp + Instagram + Website + Details) */}
+                        {/* Contact Actions in one single row (WhatsApp + Instagram + Site when present) */}
                         <div className="space-y-2.5 pt-3 border-t border-[#0B3B24]/15">
-                          <a
-                            href={waUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="w-full py-2.5 px-3 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm bg-[#25D366] hover:bg-[#1ebe5d] text-[#072616] transition-colors"
-                          >
-                            <MessageCircle size={15} className="shrink-0" />
-                            <span>Falar no WhatsApp</span>
-                          </a>
+                          <div className={`grid gap-1.5 sm:gap-2 ${contactGridCols}`}>
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="py-2.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-extrabold flex items-center justify-center gap-1 sm:gap-1.5 shadow-sm bg-[#25D366] hover:bg-[#1ebe5d] text-white transition-colors whitespace-nowrap min-w-0"
+                            >
+                              <WhatsAppIcon size={16} className="text-white" />
+                              <span>WhatsApp</span>
+                            </a>
 
-                          {(instaUrl || siteUrl) && (
-                            <div className={`grid gap-2 ${hasBothSecondary ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                              {instaUrl && (
-                                <a
-                                  href={instaUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="py-2 px-3 rounded-xl border border-[#0B3B24]/25 bg-[#F4F8F5] hover:bg-[#E7F1EB] text-[#0C261A] text-[11px] font-bold flex items-center justify-center gap-1.5 min-w-0 transition-colors whitespace-nowrap"
-                                >
-                                  <Instagram size={13} className="shrink-0 text-[#15803D]" />
-                                  <span>Instagram</span>
-                                </a>
-                              )}
-                              {siteUrl && (
-                                <a
-                                  href={siteUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="py-2 px-3 rounded-xl border border-[#0B3B24]/25 bg-[#F4F8F5] hover:bg-[#E7F1EB] text-[#0C261A] text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                                >
-                                  <Globe size={13} className="shrink-0 text-[#15803D]" />
-                                  <span>Site</span>
-                                </a>
-                              )}
-                            </div>
-                          )}
+                            {instaUrl && (
+                              <a
+                                href={instaUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="py-2.5 px-2 sm:px-3 rounded-xl border border-[#0B3B24]/30 bg-[#F4F8F5] hover:bg-[#E7F1EB] text-[#0C261A] text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 min-w-0 transition-colors whitespace-nowrap"
+                              >
+                                <Instagram size={13} className="shrink-0 text-[#15803D]" />
+                                <span>Instagram</span>
+                              </a>
+                            )}
+
+                            {siteUrl && (
+                              <a
+                                href={siteUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="py-2.5 px-2 sm:px-3 rounded-xl border border-[#0B3B24]/30 bg-[#F4F8F5] hover:bg-[#E7F1EB] text-[#0C261A] text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 min-w-0 transition-colors whitespace-nowrap"
+                              >
+                                <Globe size={13} className="shrink-0 text-[#15803D]" />
+                                <span>Site</span>
+                              </a>
+                            )}
+                          </div>
 
                           <div className="text-center pt-0.5">
                             <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#0B3B24] hover:text-[#15803D] hover:underline">
@@ -2141,7 +2152,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
 
               <div className="p-5 sm:p-6 overflow-y-auto space-y-4">
                 <div className="flex items-center gap-4 pr-8">
-                  <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-2xl overflow-hidden border border-[#0B3B24]/20 bg-white shadow-xs">
+                  <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-2xl overflow-hidden border-2 border-[#0B3B24]/50 bg-white shadow-xs">
                     <img
                       src={selectedDirectoryBrand.logo || '/icon-192.png'}
                       alt={selectedDirectoryBrand.brandName}
@@ -2226,9 +2237,9 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                     )}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full py-3.5 px-5 rounded-full font-extrabold text-xs uppercase tracking-widest shadow-md flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#1ebe5d] text-[#072616] transition-colors"
+                    className="w-full py-3.5 px-5 rounded-full font-extrabold text-xs uppercase tracking-widest shadow-md flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#1ebe5d] text-white transition-colors"
                   >
-                    <MessageCircle size={16} />
+                    <WhatsAppIcon size={18} className="text-white" />
                     <span>Chamar no WhatsApp</span>
                   </a>
 

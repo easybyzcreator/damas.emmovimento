@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { sanitizeExternalUrl } from '../utils/brDate';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 interface WhatsAppGroupNotifyModalProps {
   open: boolean;
@@ -197,20 +198,18 @@ export const WhatsAppGroupNotifyModal: React.FC<WhatsAppGroupNotifyModalProps> =
                 href={shareWhatsAppUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full py-3.5 px-4 rounded-2xl text-xs sm:text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition-opacity hover:opacity-95"
-                style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                className="w-full py-3.5 px-4 rounded-2xl text-xs sm:text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition-colors bg-[#25D366] hover:bg-[#1ebe5d] text-white"
               >
-                <Send size={16} />
+                <WhatsAppIcon size={18} className="text-white" />
                 <span>Enviar pelo WhatsApp (escolher o grupo)</span>
               </a>
             ) : (
               <button
                 type="button"
                 disabled
-                className="w-full py-3.5 px-4 rounded-2xl text-xs sm:text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2 opacity-50"
-                style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                className="w-full py-3.5 px-4 rounded-2xl text-xs sm:text-sm font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 opacity-50 bg-[#25D366] text-white"
               >
-                <Send size={16} />
+                <WhatsAppIcon size={18} className="text-white" />
                 <span>Enviar pelo WhatsApp (escolher o grupo)</span>
               </button>
             )}

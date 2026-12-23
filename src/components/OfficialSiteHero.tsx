@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { AppRoute, BrandProfile, CommunitySettings } from '../types';
 import { BrandTheme } from '../utils/brandTheme';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 interface OfficialSiteHeroProps {
   settings: CommunitySettings;
@@ -597,7 +598,7 @@ export const OfficialSiteHero: React.FC<OfficialSiteHeroProps> = ({
                         Mensagem no grupo...
                       </div>
                       <div className="w-7 h-7 rounded-full bg-[#25D366] text-white flex items-center justify-center shrink-0">
-                        <MessageCircle size={13} />
+                        <WhatsAppIcon size={15} className="text-white" />
                       </div>
                     </div>
                     <div className="mt-2 flex justify-center">

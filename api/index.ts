@@ -2847,7 +2847,12 @@ export function createApiApp(): Express {
           typeof body.siteMusicEnabled === 'boolean' ? body.siteMusicEnabled : undefined,
         siteMusicUrl:
           body.siteMusicUrl !== undefined
-            ? sanitizeExternalUrl(cleanString(body.siteMusicUrl, 400))
+            ? (() => {
+                const rawMusic = cleanString(body.siteMusicUrl, 400);
+                if (!rawMusic) return '';
+                if (/^[A-Za-z0-9_-]{15,80}$/.test(rawMusic)) return rawMusic;
+                return sanitizeExternalUrl(rawMusic);
+              })()
             : undefined,
         siteManifestoLeftBrandId:
           body.siteManifestoLeftBrandId !== undefined
@@ -2916,6 +2921,32 @@ export function createApiApp(): Express {
         commissionPixKey:
           body.commissionPixKey !== undefined
             ? cleanString(body.commissionPixKey, 160)
+            : undefined,
+        bioSponsors: Array.isArray(body.bioSponsors)
+          ? body.bioSponsors.slice(0, 6).map((slot: any, idx: number) => ({
+              id: cleanString(slot?.id, 40) || `sponsor_${idx + 1}`,
+              name: cleanString(slot?.name, 80),
+              logo: cleanImageValue(slot?.logo, 95_000),
+              url: slot?.url ? sanitizeExternalUrl(cleanString(slot?.url, 300)) : '',
+            }))
+          : undefined,
+        salesPlanLinks:
+          body.salesPlanLinks && typeof body.salesPlanLinks === 'object'
+            ? {
+                comunidade: sanitizeExternalUrl(cleanString(body.salesPlanLinks.comunidade, 400)),
+                comunidadeAssociado: sanitizeExternalUrl(
+                  cleanString(body.salesPlanLinks.comunidadeAssociado, 400)
+                ),
+                somenteAssociado: sanitizeExternalUrl(
+                  cleanString(body.salesPlanLinks.somenteAssociado, 400)
+                ),
+                logoDestaque: sanitizeExternalUrl(
+                  cleanString(body.salesPlanLinks.logoDestaque, 400)
+                ),
+                anuncioP: sanitizeExternalUrl(cleanString(body.salesPlanLinks.anuncioP, 400)),
+                anuncioM: sanitizeExternalUrl(cleanString(body.salesPlanLinks.anuncioM, 400)),
+                anuncioG: sanitizeExternalUrl(cleanString(body.salesPlanLinks.anuncioG, 400)),
+              }
             : undefined,
       };
 
@@ -4106,6 +4137,118 @@ export function createApiApp(): Express {
     } catch (err) {
       console.error('[admin/site-testimonials/:id DELETE] error:', err);
       return res.status(500).json({ error: 'Erro ao excluir depoimento.' });
+    }
+  });
+
+  // ===========================================================================
+  // PUBLIC AMBIENT AUDIO STREAM PROXY (GOOGLE DRIVE ALLOWLISTED ONLY)
+  // ===========================================================================
+  const isAllowedDriveAudioHost = (hostname: string): boolean => {
+    const h = hostname.toLowerCase();
+    return (
+      h === 'drive.google.com' ||
+      h === 'drive.usercontent.google.com' ||
+      h === 'docs.google.com' ||
+      h.endsWith('.googleusercontent.com')
+    );
+  };
+
+  app.get('/api/audio/drive/:fileId', async (req, res) => {
+    try {
+      const fileId = cleanString(req.params.fileId, 90);
+      if (!/^[A-Za-z0-9_-]{10,80}$/.test(fileId)) {
+        return res.status(400).json({ error: 'Identificador de áudio inválido.' });
+      }
+
+      const rawRange = typeof req.headers.range === 'string' ? req.headers.range.trim() : '';
+      const safeRange = /^bytes=\d*-\d*$/.test(rawRange) ? rawRange : '';
+
+      let currentUrl = `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
+      let upstream: globalThis.Response | null = null;
+
+      for (let hop = 0; hop < 5; hop++) {
+        const parsed = new URL(currentUrl);
+        if (parsed.protocol !== 'https:' || !isAllowedDriveAudioHost(parsed.hostname)) {
+          return res.status(403).json({ error: 'Origem de áudio não permitida.' });
+        }
+
+        const headers: Record<string, string> = {
+          'User-Agent': 'DamasEmMovimentoAudioProxy/1.0',
+        };
+        if (safeRange) {
+          headers.Range = safeRange;
+        }
+
+        const resp = await fetch(currentUrl, {
+          method: 'GET',
+          headers,
+          redirect: 'manual',
+        });
+
+        if (resp.status >= 300 && resp.status < 400) {
+          const loc = resp.headers.get('location');
+          if (!loc) {
+            return res.status(502).json({ error: 'Redirecionamento de áudio inválido.' });
+          }
+          currentUrl = new URL(loc, currentUrl).toString();
+          continue;
+        }
+
+        upstream = resp;
+        break;
+      }
+
+      if (!upstream || (!upstream.ok && upstream.status !== 206)) {
+        return res.status(502).json({ error: 'Áudio indisponível no momento.' });
+      }
+
+      const upstreamType = (upstream.headers.get('content-type') || '').toLowerCase();
+      if (upstreamType.startsWith('text/html')) {
+        return res.status(502).json({
+          error: 'O arquivo do Google Drive precisa estar compartilhado como público.',
+        });
+      }
+
+      const contentType = upstreamType.startsWith('audio/') ? upstreamType : 'audio/mpeg';
+      const contentLength = upstream.headers.get('content-length');
+      const contentRange = upstream.headers.get('content-range');
+
+      res.status(upstream.status);
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      if (contentLength) res.setHeader('Content-Length', contentLength);
+      if (contentRange) res.setHeader('Content-Range', contentRange);
+
+      if (!upstream.body) {
+        return res.end();
+      }
+
+      const reader = upstream.body.getReader();
+      let clientClosed = false;
+      req.on('close', () => {
+        clientClosed = true;
+        reader.cancel().catch(() => {});
+      });
+
+      while (!clientClosed) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value && value.byteLength > 0) {
+          res.write(Buffer.from(value));
+        }
+      }
+      if (!clientClosed) {
+        res.end();
+      }
+    } catch (err) {
+      console.error('[audio/drive/:fileId GET] error:', err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Erro ao reproduzir áudio ambiente.' });
+      } else {
+        res.end();
+      }
     }
   });
 

@@ -18,6 +18,7 @@ import {
 } from '../types';
 import { getBrandTheme } from '../utils/brandTheme';
 import { buildWhatsAppUrl, maskPhoneBR } from '../utils/brDate';
+import { WhatsAppIcon } from './WhatsAppIcon';
 import { resolveActiveQuestionnaireQuestions } from '../utils/questionnaireDefaults';
 import { api } from '../services/apiClient';
 
@@ -269,10 +270,9 @@ export const PreRegisterModal: React.FC<PreRegisterModalProps> = ({
                       href={finalWhatsAppUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full py-3.5 px-5 rounded-2xl text-xs font-bold uppercase tracking-widest shadow-lg inline-flex items-center justify-center gap-2.5 text-center leading-snug"
-                      style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                      className="w-full py-3.5 px-5 rounded-2xl text-xs font-extrabold uppercase tracking-widest shadow-lg inline-flex items-center justify-center gap-2.5 text-center leading-snug bg-[#25D366] hover:bg-[#1ebe5d] text-white transition-colors"
                     >
-                      <MessageCircle size={17} className="shrink-0" />
+                      <WhatsAppIcon size={18} className="text-white" />
                       <span>Abrir WhatsApp e Enviar Respostas</span>
                       <ExternalLink size={14} className="shrink-0" />
                     </a>
@@ -583,17 +583,17 @@ export const PreRegisterModal: React.FC<PreRegisterModalProps> = ({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full py-3.5 px-5 rounded-2xl font-bold text-xs uppercase tracking-widest shadow-lg transition-all active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2.5 text-center leading-snug disabled:opacity-60"
+                  className="w-full py-3.5 px-5 rounded-2xl font-extrabold text-xs uppercase tracking-widest shadow-lg transition-all active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2.5 text-center leading-snug disabled:opacity-60"
                   style={
                     isReferral
                       ? { backgroundColor: theme.buttonBg, color: theme.buttonContrast }
-                      : { backgroundColor: '#25D366', color: '#0b1c12' }
+                      : { backgroundColor: '#25D366', color: '#FFFFFF' }
                   }
                 >
                   {submitting ? (
                     <Loader2 size={16} className="animate-spin shrink-0" />
                   ) : !isReferral ? (
-                    <MessageCircle size={17} className="shrink-0" />
+                    <WhatsAppIcon size={18} className="text-white" />
                   ) : null}
                   <span>
                     {isReferral

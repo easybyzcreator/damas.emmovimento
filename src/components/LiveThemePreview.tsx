@@ -177,7 +177,7 @@ export const LiveThemePreview: React.FC<LiveThemePreviewProps> = ({
     >
       {/* Containing block (transform: translateZ(0)) traps position:fixed elements from PublicShowcase inside this screen! */}
       <div
-        className={`relative w-full rounded-[1.75rem] border-2 overflow-hidden shadow-2xl ${
+        className={`live-preview-viewport relative w-full rounded-[1.75rem] border-2 overflow-hidden shadow-2xl ${
           expanded ? 'h-[calc(100vh-150px)]' : 'h-[660px]'
         }`}
         style={{

@@ -53,6 +53,7 @@ import {
   formatInstagramHandle,
   sanitizeExternalUrl,
 } from '../utils/brDate';
+import { resolveAmbientAudioUrl, useAmbientMusic } from '../utils/ambientAudio';
 import {
   DEFAULT_FOUNDER_CONTENT,
   DEFAULT_PARTNER_CONTENT,
@@ -61,6 +62,7 @@ import {
 } from '../utils/siteDefaults';
 import { PreRegisterModal } from './PreRegisterModal';
 import { OfficialSiteHero } from './OfficialSiteHero';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 const SERVICE_MODE_LABELS: Record<string, string> = {
   presencial: 'Presencial',
@@ -173,15 +175,14 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
   const floatLeftY = useTransform(manifestoProgress, [0, 1], [26, -26]);
   const floatRightY = useTransform(manifestoProgress, [0, 1], [-22, 24]);
 
-  // Trigger rising-from-bottom animation & subtle scroll wave whenever the footer enters the viewport
+  // Trigger rising-from-bottom animation & subtle scroll glide whenever the footer enters the viewport
   const footerRef = useRef<HTMLElement>(null);
   const [footerLogoInView, setFooterLogoInView] = useState(false);
-  const [hoveredWaveCharIdx, setHoveredWaveCharIdx] = useState<number | null>(null);
   const { scrollYProgress: footerScrollProgress } = useScroll({
     target: footerRef,
     offset: ['start end', 'end end'],
   });
-  const footerWordmarkX = useTransform(footerScrollProgress, [0, 1], [-16, 16]);
+  const footerWordmarkX = useTransform(footerScrollProgress, [0, 1], [-14, 14]);
 
   useEffect(() => {
     const el = footerRef.current;
@@ -213,64 +214,9 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
     });
   }, [settings.brandName]);
 
-  // Optional ambient audio player (activates only if configured in Admin)
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [musicPlaying, setMusicPlaying] = useState(false);
-  const [musicMutedByUser, setMusicMutedByUser] = useState(false);
-  const musicUrl =
-    settings.siteMusicEnabled && settings.siteMusicUrl
-      ? sanitizeExternalUrl(settings.siteMusicUrl)
-      : '';
-
-  useEffect(() => {
-    if (!musicUrl) {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current = null;
-      }
-      setMusicPlaying(false);
-      return;
-    }
-
-    const audio = new Audio(musicUrl);
-    audio.loop = true;
-    audio.volume = 0.16;
-    audioRef.current = audio;
-
-    const startOnFirstInteraction = () => {
-      if (musicMutedByUser || !audioRef.current) return;
-      audioRef.current
-        .play()
-        .then(() => setMusicPlaying(true))
-        .catch(() => {
-          // Browser blocked autoplay until direct click on sound control
-        });
-    };
-
-    window.addEventListener('pointerdown', startOnFirstInteraction, { once: true });
-    return () => {
-      window.removeEventListener('pointerdown', startOnFirstInteraction);
-      audio.pause();
-      audioRef.current = null;
-    };
-  }, [musicUrl, musicMutedByUser]);
-
-  const toggleMusic = () => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (musicPlaying) {
-      audio.pause();
-      setMusicPlaying(false);
-      setMusicMutedByUser(true);
-    } else {
-      setMusicMutedByUser(false);
-      audio.volume = 0.16;
-      audio
-        .play()
-        .then(() => setMusicPlaying(true))
-        .catch(() => setMusicPlaying(false));
-    }
-  };
+  // Ambient audio player (enabled by default with community Google Drive track unless muted in Admin)
+  const musicUrl = useMemo(() => resolveAmbientAudioUrl(settings), [settings]);
+  const { musicPlaying, toggleMusic } = useAmbientMusic(musicUrl);
 
   useEffect(() => {
     let mounted = true;
@@ -401,7 +347,11 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
       ? DEFAULT_PARTNER_CONTENT.name
       : settings.partnerName;
   const partnerText = settings.partnerText || DEFAULT_PARTNER_CONTENT.text;
-  const partnerLogo = settings.partnerLogo || DEFAULT_PARTNER_CONTENT.logo;
+  const rawPartnerLogo = (settings.partnerLogo || '').trim();
+  const partnerLogo =
+    !rawPartnerLogo || rawPartnerLogo.includes('pati%20ebc.png')
+      ? DEFAULT_PARTNER_CONTENT.logo
+      : rawPartnerLogo;
   const partnerUrl = sanitizeExternalUrl(settings.partnerUrl || 'https://easybyzcreator.com');
   const partnerCtaLabel = settings.partnerCtaLabel || DEFAULT_PARTNER_CONTENT.ctaLabel;
 
@@ -872,9 +822,9 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                     href={buildAdvertiseUrl('GRANDE (G)')}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="shrink-0 inline-flex items-center gap-2 px-6 py-3.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-[#25D366] text-[#072616] hover:bg-[#1ebe5d] shadow-lg transition-transform hover:scale-[1.02] whitespace-nowrap"
+                    className="shrink-0 inline-flex items-center gap-2 px-6 py-3.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-[#25D366] text-white hover:bg-[#1ebe5d] shadow-lg transition-transform hover:scale-[1.02] whitespace-nowrap"
                   >
-                    <MessageCircle size={15} />
+                    <WhatsAppIcon size={17} className="text-white" />
                     <span>Quero Anunciar Aqui</span>
                   </a>
                 ) : (
@@ -1153,9 +1103,9 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                       href={buildAdvertiseUrl('MÉDIO (M)')}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full py-3 rounded-2xl text-xs font-extrabold uppercase tracking-wider bg-[#25D366] text-[#072616] hover:bg-[#1ebe5d] flex items-center justify-center gap-2 shadow-sm transition-colors"
+                      className="w-full py-3 rounded-2xl text-xs font-extrabold uppercase tracking-wider bg-[#25D366] text-white hover:bg-[#1ebe5d] flex items-center justify-center gap-2 shadow-sm transition-colors"
                     >
-                      <MessageCircle size={14} />
+                      <WhatsAppIcon size={16} className="text-white" />
                       <span>Quero Anunciar Neste Espaço</span>
                     </a>
                   ) : (
@@ -1361,9 +1311,9 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                       href={buildAdvertiseUrl('PEQUENO (P)')}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full py-2.5 rounded-xl text-[11px] font-extrabold uppercase tracking-wider bg-[#25D366] text-[#072616] hover:bg-[#1ebe5d] flex items-center justify-center gap-1.5 transition-colors"
+                      className="w-full py-2.5 rounded-xl text-[11px] font-extrabold uppercase tracking-wider bg-[#25D366] text-white hover:bg-[#1ebe5d] flex items-center justify-center gap-1.5 transition-colors"
                     >
-                      <MessageCircle size={12} />
+                      <WhatsAppIcon size={14} className="text-white" />
                       <span>Anunciar Aqui</span>
                     </a>
                   ) : (
@@ -1622,9 +1572,9 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                           href={founderWhatsappUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#25D366] text-[#072616] text-xs font-extrabold uppercase tracking-wider hover:bg-[#1ebe5d] transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#25D366] text-white text-xs font-extrabold uppercase tracking-wider hover:bg-[#1ebe5d] transition-colors whitespace-nowrap"
                         >
-                          <MessageCircle size={14} />
+                          <WhatsAppIcon size={16} className="text-white" />
                           <span>Falar no WhatsApp</span>
                         </a>
                       )}
@@ -1641,13 +1591,14 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                 className="rounded-3xl bg-[#0B3B24] text-white p-5 sm:p-7 shadow-xl flex flex-col md:flex-row items-center justify-between gap-5"
               >
                 <div className="flex flex-col sm:flex-row items-center sm:items-center text-center sm:text-left gap-4 sm:gap-5 max-w-3xl">
-                  <div className="w-[84px] h-[84px] sm:w-[104px] sm:h-[104px] rounded-2xl bg-white shadow-md flex items-center justify-center shrink-0 overflow-hidden border-2 border-white/85">
+                  <div className="w-[84px] h-[84px] sm:w-[104px] sm:h-[104px] rounded-2xl bg-[#d6dbd8] shadow-md flex items-center justify-center shrink-0 overflow-hidden border-2 border-white/85">
                     <img
                       src={partnerLogo}
                       alt={partnerName}
                       referrerPolicy="no-referrer"
-                      loading="lazy"
+                      loading="eager"
                       decoding="async"
+                      fetchPriority="high"
                       className="w-full h-full object-cover object-top"
                     />
                   </div>
@@ -1886,7 +1837,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
             </nav>
 
             {/* Col 2: Center Contact & Social Channels ("FALE CONOSCO") */}
-            <div className="md:col-span-4 space-y-5">
+            <div className="md:col-span-5 space-y-5">
               <div className="space-y-2">
                 <p className="text-[11px] font-extrabold uppercase tracking-[0.22em] text-[#25D366]">
                   Fale Conosco
@@ -1920,17 +1871,17 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
 
               <div className="space-y-1.5 text-xs sm:text-[13px] leading-relaxed text-emerald-100/75">
                 <p className="font-semibold text-emerald-100/95">{footerCity}</p>
-                <p className="max-w-xs">{footerDescription}</p>
+                <p className="max-w-sm">{footerDescription}</p>
               </div>
 
-              {/* Social Links Row + Animated Damas Square Logo rising from the footer beside WhatsApp */}
-              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              {/* Primary Social Buttons + Large Damas Square Logo fitted right beside WhatsApp on the same row */}
+              <div className="flex flex-nowrap items-center gap-2 sm:gap-2.5 pt-1">
                 {footerInstagramUrl && (
                   <a
                     href={footerInstagramUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
+                    className="shrink-0 inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-[11px] sm:text-xs font-semibold text-emerald-100 transition-all whitespace-nowrap"
                   >
                     <Instagram size={13} />
                     <span>Instagram</span>
@@ -1941,88 +1892,97 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                     href={footerWhatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
+                    className="shrink-0 inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-full border border-[#25D366] bg-[#25D366] hover:bg-[#1ebe5d] text-[11px] sm:text-xs font-extrabold text-white shadow-sm transition-all whitespace-nowrap"
                   >
-                    <MessageCircle size={13} />
+                    <WhatsAppIcon size={15} className="text-white" />
                     <span>WhatsApp</span>
                   </a>
                 )}
-                {/* Rounded-square Damas logo rising smoothly from the bottom of the footer right beside WhatsApp */}
+                {/* Rounded-square Damas logo rising smoothly from the bottom of the footer right beside WhatsApp (exact same large size) */}
                 <span
-                  className={`inline-flex items-center justify-center ml-1 ${
+                  className={`inline-flex items-center justify-center shrink-0 ml-0.5 sm:ml-1 ${
                     footerLogoInView ? 'damas-logo-rise' : 'opacity-0 translate-y-64'
                   }`}
                 >
                   <span
-                    className="damas-logo-float w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#F7F5EE] p-1.5 border-2 border-[#4ADE80]/35 shadow-[0_14px_28px_rgba(0,0,0,0.45)] flex items-center justify-center overflow-hidden"
+                    className="damas-logo-float w-28 h-28 sm:w-32 sm:h-32 rounded-3xl bg-[#F7F5EE] p-2.5 border-2 border-[#4ADE80]/40 shadow-[0_18px_36px_rgba(0,0,0,0.48)] flex items-center justify-center overflow-hidden"
                     title={settings.brandName || 'Damas em movimento'}
                   >
                     <img
                       src={settings.logo || '/icon-512.png'}
                       alt={settings.brandName || 'Damas em movimento'}
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover rounded-xl"
+                      className="w-full h-full object-contain rounded-2xl"
                     />
                   </span>
                 </span>
-                {footerFacebookUrl && (
-                  <a
-                    href={footerFacebookUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
-                  >
-                    <Facebook size={13} />
-                    <span>Facebook</span>
-                  </a>
-                )}
-                {footerYoutubeUrl && (
-                  <a
-                    href={footerYoutubeUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
-                  >
-                    <Youtube size={13} />
-                    <span>YouTube</span>
-                  </a>
-                )}
-                {footerLinkedinUrl && (
-                  <a
-                    href={footerLinkedinUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
-                  >
-                    <Linkedin size={13} />
-                    <span>LinkedIn</span>
-                  </a>
-                )}
-                {footerTiktokUrl && (
-                  <a
-                    href={footerTiktokUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
-                  >
-                    <Share2 size={13} />
-                    <span>TikTok</span>
-                  </a>
-                )}
-                {footerEmail && footerInstagramUrl && (
-                  <a
-                    href={`mailto:${footerEmail}`}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
-                  >
-                    <Mail size={13} />
-                    <span>E-mail</span>
-                  </a>
-                )}
               </div>
+
+              {(footerFacebookUrl ||
+                footerYoutubeUrl ||
+                footerLinkedinUrl ||
+                footerTiktokUrl ||
+                (footerEmail && footerInstagramUrl)) && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {footerFacebookUrl && (
+                    <a
+                      href={footerFacebookUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
+                    >
+                      <Facebook size={13} />
+                      <span>Facebook</span>
+                    </a>
+                  )}
+                  {footerYoutubeUrl && (
+                    <a
+                      href={footerYoutubeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
+                    >
+                      <Youtube size={13} />
+                      <span>YouTube</span>
+                    </a>
+                  )}
+                  {footerLinkedinUrl && (
+                    <a
+                      href={footerLinkedinUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
+                    >
+                      <Linkedin size={13} />
+                      <span>LinkedIn</span>
+                    </a>
+                  )}
+                  {footerTiktokUrl && (
+                    <a
+                      href={footerTiktokUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
+                    >
+                      <Share2 size={13} />
+                      <span>TikTok</span>
+                    </a>
+                  )}
+                  {footerEmail && footerInstagramUrl && (
+                    <a
+                      href={`mailto:${footerEmail}`}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
+                    >
+                      <Mail size={13} />
+                      <span>E-mail</span>
+                    </a>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Col 3: Secondary Actions in Muted Condensed Display + Highlighted CTA */}
-            <div className="md:col-span-4 md:pl-8">
+            <div className="md:col-span-3 md:pl-2">
               <ul className="space-y-1.5 sm:space-y-2">
                 <li>
                   <button
@@ -2088,57 +2048,35 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
             </div>
           </div>
 
-          {/* Monumental Kinetic Display Wordmark — normal condensed letters with gentle scroll + mouse wave motion */}
+          {/* Monumental Kinetic Display Wordmark — smooth autonomous wave motion identical on mobile & desktop */}
           <div className="relative py-6 sm:py-10 flex items-center justify-center overflow-visible">
             <motion.p
               style={{
                 fontSize: 'clamp(2.85rem, 9.6vw, 7.6rem)',
-                x: prefersReducedMotion ? 0 : footerWordmarkX,
+                x: footerWordmarkX,
               }}
-              onMouseLeave={() => setHoveredWaveCharIdx(null)}
               aria-label={settings.brandName || 'Damas em movimento'}
               className="font-display-condensed uppercase text-center text-[#F7F5EE] tracking-[-0.015em] leading-[0.95] select-none flex flex-wrap items-center justify-center gap-x-[0.24em] gap-y-[0.08em]"
             >
               {footerWordmarkWords.map((wordObj, wIdx) => (
                 <span key={`${wordObj.word}-${wIdx}`} className="inline-flex items-baseline whitespace-nowrap">
-                  {wordObj.chars.map(({ char, idx }) => {
-                    const dist = hoveredWaveCharIdx === null ? 99 : Math.abs(idx - hoveredWaveCharIdx);
-                    const hoverLift =
-                      dist === 0
-                        ? 'translate3d(0, -0.15em, 0) scale(1.06)'
-                        : dist === 1
-                          ? 'translate3d(0, -0.085em, 0) scale(1.025)'
-                          : dist === 2
-                            ? 'translate3d(0, -0.03em, 0)'
-                            : 'translate3d(0, 0, 0)';
-                    const hoverColor =
-                      dist === 0 ? '#4ADE80' : dist === 1 ? '#DCFCE7' : '#F7F5EE';
-
-                    return (
-                      <span
-                        key={idx}
-                        onMouseEnter={() => setHoveredWaveCharIdx(idx)}
-                        className="inline-block cursor-default"
-                        style={{
-                          transform: prefersReducedMotion ? undefined : hoverLift,
-                          color: hoverColor,
-                          transition:
-                            'transform 280ms cubic-bezier(0.22, 1, 0.36, 1), color 240ms ease',
-                        }}
-                      >
-                        <span
-                          className={prefersReducedMotion ? 'inline-block' : 'damas-wave-char'}
-                          style={
-                            prefersReducedMotion
-                              ? undefined
-                              : { animationDelay: `${idx * 0.095}s` }
-                          }
-                        >
-                          {char}
-                        </span>
-                      </span>
-                    );
-                  })}
+                  {wordObj.chars.map(({ char, idx }) => (
+                    <motion.span
+                      key={idx}
+                      animate={{
+                        y: ['0em', '-0.11em', '0.04em', '0em'],
+                      }}
+                      transition={{
+                        duration: 2.9,
+                        repeat: Infinity,
+                        ease: 'easeInOut',
+                        delay: idx * 0.085,
+                      }}
+                      className="inline-block will-change-transform"
+                    >
+                      {char}
+                    </motion.span>
+                  ))}
                 </span>
               ))}
             </motion.p>
@@ -2702,10 +2640,9 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-3 px-5 rounded-full font-bold text-xs uppercase tracking-widest shadow-md flex items-center justify-center gap-2 transition-transform active:scale-[0.99]"
-                  style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                  className="w-full py-3.5 px-5 rounded-full font-extrabold text-xs uppercase tracking-widest shadow-md flex items-center justify-center gap-2 transition-all active:scale-[0.99] bg-[#25D366] hover:bg-[#1ebe5d] text-white"
                 >
-                  <MessageCircle size={15} />
+                  <WhatsAppIcon size={18} className="text-white" />
                   <span>Chamar no WhatsApp</span>
                 </a>
 

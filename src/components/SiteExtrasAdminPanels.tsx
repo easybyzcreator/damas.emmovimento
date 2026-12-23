@@ -24,6 +24,10 @@ import { api } from '../services/apiClient';
 import { compressToWebPFit } from '../utils/imageCompressor';
 import { sanitizeExternalUrl } from '../utils/brDate';
 import {
+  DEFAULT_AMBIENT_MUSIC_DRIVE_ID,
+  normalizeAdminMusicInput,
+} from '../utils/ambientAudio';
+import {
   DEFAULT_FOUNDER_CONTENT,
   DEFAULT_PARTNER_CONTENT,
   DEFAULT_SITE_FAQ_ITEMS,
@@ -484,8 +488,19 @@ export const SiteFounderPartnerAdminPanel: React.FC<FounderPartnerPanelProps> = 
   const [footerLinkedinUrl, setFooterLinkedinUrl] = useState(settings.siteFooterLinkedinUrl || '');
   const [footerTiktokUrl, setFooterTiktokUrl] = useState(settings.siteFooterTiktokUrl || '');
 
-  const [siteMusicEnabled, setSiteMusicEnabled] = useState(Boolean(settings.siteMusicEnabled));
-  const [siteMusicUrl, setSiteMusicUrl] = useState(settings.siteMusicUrl || '');
+  const [siteMusicEnabled, setSiteMusicEnabled] = useState(settings.siteMusicEnabled !== false);
+  const [siteMusicUrl, setSiteMusicUrl] = useState(
+    settings.siteMusicUrl || DEFAULT_AMBIENT_MUSIC_DRIVE_ID
+  );
+  const [salesLinks, setSalesLinks] = useState({
+    comunidade: settings.salesPlanLinks?.comunidade || '',
+    comunidadeAssociado: settings.salesPlanLinks?.comunidadeAssociado || '',
+    somenteAssociado: settings.salesPlanLinks?.somenteAssociado || '',
+    logoDestaque: settings.salesPlanLinks?.logoDestaque || '',
+    anuncioP: settings.salesPlanLinks?.anuncioP || '',
+    anuncioM: settings.salesPlanLinks?.anuncioM || '',
+    anuncioG: settings.salesPlanLinks?.anuncioG || '',
+  });
 
   const selectableBrands = [...brands]
     .filter((b) => b.active !== false)
@@ -546,8 +561,21 @@ export const SiteFounderPartnerAdminPanel: React.FC<FounderPartnerPanelProps> = 
       setFooterTiktokUrl(settings.siteFooterTiktokUrl);
     }
 
-    setSiteMusicEnabled(Boolean(settings.siteMusicEnabled));
-    if (settings.siteMusicUrl !== undefined) setSiteMusicUrl(settings.siteMusicUrl);
+    setSiteMusicEnabled(settings.siteMusicEnabled !== false);
+    if (settings.siteMusicUrl !== undefined) {
+      setSiteMusicUrl(settings.siteMusicUrl || DEFAULT_AMBIENT_MUSIC_DRIVE_ID);
+    }
+    if (settings.salesPlanLinks) {
+      setSalesLinks({
+        comunidade: settings.salesPlanLinks.comunidade || '',
+        comunidadeAssociado: settings.salesPlanLinks.comunidadeAssociado || '',
+        somenteAssociado: settings.salesPlanLinks.somenteAssociado || '',
+        logoDestaque: settings.salesPlanLinks.logoDestaque || '',
+        anuncioP: settings.salesPlanLinks.anuncioP || '',
+        anuncioM: settings.salesPlanLinks.anuncioM || '',
+        anuncioG: settings.salesPlanLinks.anuncioG || '',
+      });
+    }
   }, [settings]);
 
   const handleSave = async (e: React.FormEvent) => {
@@ -581,7 +609,16 @@ export const SiteFounderPartnerAdminPanel: React.FC<FounderPartnerPanelProps> = 
         siteFooterLinkedinUrl: sanitizeExternalUrl(footerLinkedinUrl.trim()),
         siteFooterTiktokUrl: sanitizeExternalUrl(footerTiktokUrl.trim()),
         siteMusicEnabled,
-        siteMusicUrl: sanitizeExternalUrl(siteMusicUrl.trim()),
+        siteMusicUrl: normalizeAdminMusicInput(siteMusicUrl),
+        salesPlanLinks: {
+          comunidade: sanitizeExternalUrl(salesLinks.comunidade.trim()),
+          comunidadeAssociado: sanitizeExternalUrl(salesLinks.comunidadeAssociado.trim()),
+          somenteAssociado: sanitizeExternalUrl(salesLinks.somenteAssociado.trim()),
+          logoDestaque: sanitizeExternalUrl(salesLinks.logoDestaque.trim()),
+          anuncioP: sanitizeExternalUrl(salesLinks.anuncioP.trim()),
+          anuncioM: sanitizeExternalUrl(salesLinks.anuncioM.trim()),
+          anuncioG: sanitizeExternalUrl(salesLinks.anuncioG.trim()),
+        },
       });
       toast.success('Configurações do /site salvas com sucesso!');
     } catch (err: any) {
@@ -1207,10 +1244,10 @@ export const SiteFounderPartnerAdminPanel: React.FC<FounderPartnerPanelProps> = 
           <div>
             <h3 className="font-serif font-bold text-lg flex items-center gap-2">
               <Volume2 size={18} style={{ color: '#25D366' }} />
-              <span>Música Ambiente no /site (Opcional)</span>
+              <span>Música Ambiente (/site e /links)</span>
             </h3>
             <p className="text-xs opacity-80 mt-0.5">
-              Cole o link direto de um arquivo .mp3 para ativar a trilha suave com botão flutuante de ligar/silenciar.
+              Aceita o ID do arquivo no Google Drive (ex.: {DEFAULT_AMBIENT_MUSIC_DRIVE_ID}), link do Google Drive ou link direto .mp3. Toca no /site e no /links com botão flutuante de ligar/silenciar.
             </p>
           </div>
           <label
@@ -1228,12 +1265,14 @@ export const SiteFounderPartnerAdminPanel: React.FC<FounderPartnerPanelProps> = 
         </div>
 
         <div>
-          <label className="block text-xs font-bold mb-1">Link direto do áudio (.mp3)</label>
+          <label className="block text-xs font-bold mb-1">
+            ID do Google Drive ou link do áudio (.mp3)
+          </label>
           <input
             type="text"
             value={siteMusicUrl}
             onChange={(e) => setSiteMusicUrl(e.target.value)}
-            placeholder="https://.../musica-ambiente.mp3"
+            placeholder={DEFAULT_AMBIENT_MUSIC_DRIVE_ID}
             className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
             style={{
               backgroundColor: theme.inputBg,
@@ -1241,6 +1280,55 @@ export const SiteFounderPartnerAdminPanel: React.FC<FounderPartnerPanelProps> = 
               color: theme.inputText,
             }}
           />
+        </div>
+      </div>
+
+      {/* Links de Checkout (Asaas) — Página de Vendas /querofazerparte */}
+      <div
+        className="glass rounded-3xl p-5 sm:p-6 border space-y-4"
+        style={{ borderColor: theme.primaryBorder }}
+      >
+        <div
+          className="pb-3 border-b"
+          style={{ borderColor: theme.primaryBorder }}
+        >
+          <h3 className="font-serif font-bold text-lg flex items-center gap-2">
+            <Sparkles size={18} style={{ color: '#25D366' }} />
+            <span>Links de Checkout Asaas — Página /querofazerparte</span>
+          </h3>
+          <p className="text-xs opacity-80 mt-0.5">
+            Cole aqui os links de pagamento do Asaas de cada plano ou anúncio quando estiverem prontos. Enquanto um campo ficar vazio, o botão direciona automaticamente para o seu WhatsApp com o plano já preenchido.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {[
+            { key: 'comunidade', label: 'Plano Comunidade (R$ 43,80/mês)' },
+            { key: 'comunidadeAssociado', label: 'Comunidade + Associado (R$ 58,80/mês)' },
+            { key: 'somenteAssociado', label: 'Somente Associado (R$ 36,90/mês)' },
+            { key: 'logoDestaque', label: 'Logo em Destaque na Página (R$ 49,90/mês)' },
+            { key: 'anuncioP', label: 'Anúncio P — Site + Bio (R$ 147,00/mês)' },
+            { key: 'anuncioM', label: 'Anúncio M — Site + Bio (R$ 297,00/mês)' },
+            { key: 'anuncioG', label: 'Anúncio G — Site + Bio (R$ 547,00/mês)' },
+          ].map((item) => (
+            <div key={item.key}>
+              <label className="block text-xs font-bold mb-1">{item.label}</label>
+              <input
+                type="url"
+                value={salesLinks[item.key as keyof typeof salesLinks]}
+                onChange={(e) =>
+                  setSalesLinks((prev) => ({ ...prev, [item.key]: e.target.value }))
+                }
+                placeholder="https://www.asaas.com/c/..."
+                className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                style={{
+                  backgroundColor: theme.inputBg,
+                  borderColor: theme.inputBorder,
+                  color: theme.inputText,
+                }}
+              />
+            </div>
+          ))}
         </div>
       </div>
 

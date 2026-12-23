@@ -36,6 +36,9 @@ const PublicContractPage = lazy(() =>
 const BioLinksPage = lazy(() =>
   import('./components/BioLinksPage').then((m) => ({ default: m.BioLinksPage }))
 );
+const SalesPage = lazy(() =>
+  import('./components/SalesPage').then((m) => ({ default: m.SalesPage }))
+);
 
 const RouteLoadingFallback: React.FC<{ dark?: boolean }> = ({ dark = false }) => (
   <div
@@ -58,6 +61,9 @@ function parseRouteFromLocation(): AppRoute {
   if (path.startsWith('/clube') || hash.includes('clube')) return 'clube';
   if (path.startsWith('/site') || hash.includes('site')) return 'site';
   if (path.startsWith('/links') || hash.includes('links')) return 'links';
+  if (path.startsWith('/querofazerparte') || hash.includes('querofazerparte')) {
+    return 'querofazerparte';
+  }
   return 'vitrine';
 }
 
@@ -77,6 +83,8 @@ function routeToPath(route: AppRoute): string {
       return '/site';
     case 'links':
       return '/links';
+    case 'querofazerparte':
+      return '/querofazerparte';
     case 'vitrine':
     default:
       return '/';
@@ -244,7 +252,9 @@ export default function App() {
               ? ' · Comunidade'
               : route === 'links'
                 ? ' · Links Oficiais'
-                : ' · Vitrine de Marcas';
+                : route === 'querofazerparte'
+                  ? ' · Quero Fazer Parte'
+                  : ' · Vitrine de Marcas';
     document.title = `${brandTitle}${suffix}`;
 
     const themeColorMeta =
@@ -312,11 +322,25 @@ export default function App() {
         <Toaster position="top-center" richColors />
         <Suspense fallback={<RouteLoadingFallback />}>
           <BioLinksPage
-            settings={activeSettings}
+            settings={{
+              ...activeSettings,
+              backgroundImage: activeSettings.backgroundImage || settings.backgroundImage,
+            }}
             categories={categories}
             events={events}
             onNavigate={navigate}
           />
+        </Suspense>
+      </>
+    );
+  }
+
+  if (route === 'querofazerparte') {
+    return (
+      <>
+        <Toaster position="top-center" richColors />
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <SalesPage settings={activeSettings} onNavigate={navigate} />
         </Suspense>
       </>
     );

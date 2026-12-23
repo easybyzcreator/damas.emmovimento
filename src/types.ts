@@ -1,4 +1,4 @@
-export type AppRoute = 'vitrine' | 'site' | 'clube' | 'admin' | 'contrato' | 'links';
+export type AppRoute = 'vitrine' | 'site' | 'clube' | 'admin' | 'contrato' | 'links' | 'querofazerparte';
 
 export type MemberStatus = 'ativo' | 'pausado' | 'inadimplente';
 
@@ -131,6 +131,27 @@ export interface CommunitySettings {
   commissionBeneficiary?: string;
   commissionPixKey?: string;
   commissionPayouts?: CommissionPayoutRecord[];
+  // Patrocinadores do mini-site /links (até 6 espaços — 3 por linha)
+  bioSponsors?: BioSponsorSlot[];
+  // Links de checkout (Asaas) dos planos e anúncios na página /querofazerparte
+  salesPlanLinks?: SalesPlanLinks;
+}
+
+export interface SalesPlanLinks {
+  comunidade?: string;
+  comunidadeAssociado?: string;
+  somenteAssociado?: string;
+  logoDestaque?: string;
+  anuncioP?: string;
+  anuncioM?: string;
+  anuncioG?: string;
+}
+
+export interface BioSponsorSlot {
+  id: string;
+  name?: string;
+  logo?: string;
+  url?: string;
 }
 
 export type PaymentMethodType = 'pix' | 'boleto' | 'cartao' | 'dinheiro' | 'outro';

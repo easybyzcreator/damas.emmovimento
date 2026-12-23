@@ -95,8 +95,7 @@ export const DEFAULT_FOUNDER_CONTENT = {
 export const DEFAULT_PARTNER_CONTENT = {
   label: 'Parceria Tecnológica & Plataforma',
   name: 'Pati - Easy Byz Creator',
-  logo:
-    'https://raw.githubusercontent.com/easybyzcreator/imagens/b1a07935652ac3c14c8557bcf940879972b9cfd8/pati%20ebc.png',
+  logo: '/pati-ebc.webp',
   text: 'Tecnologia e experiência digital desenvolvidas sob medida para dar vida ao ecossistema Damas em movimento — integrando a Vitrine Pública, o Clube exclusivo das membras e a gestão profissional da comunidade.',
   ctaLabel: 'Conhecer a Easy Byz',
 };

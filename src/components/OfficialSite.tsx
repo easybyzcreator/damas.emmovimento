@@ -132,6 +132,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
   const [readingArticle, setReadingArticle] = useState<SiteArticle | null>(null);
   const [selectedBrand, setSelectedBrand] = useState<BrandProfile | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<CommunityEvent | null>(null);
+  const [selectedAd, setSelectedAd] = useState<SiteAd | null>(null);
   const [openFaqId, setOpenFaqId] = useState<string | null>(DEFAULT_SITE_FAQ_ITEMS[0].id);
 
   // In-page Vitrine Modal state (ONLY for the "Ver todas na Vitrine" button in the brands section)
@@ -340,6 +341,14 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
   }, [brands, showcaseCategory, showcaseSearch]);
 
   const activeEvents = events.filter((e) => e.active).slice(0, 3);
+
+  const sortedArticles = useMemo(
+    () =>
+      [...articles].sort(
+        (a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (b.createdAt || 0) - (a.createdAt || 0)
+      ),
+    [articles]
+  );
 
   const largeAds = ads.filter((a) => a.size === 'grande');
   const mediumAds = ads.filter((a) => a.size === 'medio');
@@ -777,12 +786,15 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                     className="rounded-[2rem] bg-white border border-[#15803D]/25 overflow-hidden shadow-xl grid grid-cols-1 md:grid-cols-12"
                   >
                     {ad.image && (
-                      <div className="md:col-span-6 min-h-[220px] sm:min-h-[280px] bg-stone-100 overflow-hidden">
+                      <div
+                        onClick={() => setSelectedAd(ad)}
+                        className="md:col-span-6 min-h-[220px] sm:min-h-[280px] bg-stone-100 overflow-hidden cursor-pointer group"
+                      >
                         <img
                           src={ad.image}
                           alt={ad.advertiserName}
                           referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                           loading="lazy"
                         />
                       </div>
@@ -794,18 +806,19 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                         Anunciante em Destaque
                       </p>
                       <h3
-                        className="font-serif font-bold text-2xl sm:text-3xl leading-snug text-[#0C261A]"
+                        onClick={() => setSelectedAd(ad)}
+                        className="font-serif font-bold text-2xl sm:text-3xl leading-snug text-[#0C261A] hover:text-[#15803D] transition-colors cursor-pointer"
                         style={{ color: '#0C261A' }}
                       >
                         {ad.advertiserName}
                       </h3>
                       {ad.description && (
-                        <p className="text-sm sm:text-base leading-relaxed whitespace-pre-line text-[#3A5246]">
+                        <p className="text-sm sm:text-base leading-relaxed line-clamp-3 text-[#3A5246]">
                           {ad.description}
                         </p>
                       )}
-                      {ad.ctaUrl && (
-                        <div className="pt-1">
+                      <div className="pt-1 flex flex-wrap items-center justify-between gap-3">
+                        {ad.ctaUrl && (
                           <a
                             href={ad.ctaUrl}
                             target="_blank"
@@ -815,8 +828,15 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                             <span>{ad.ctaLabel || 'Saiba Mais'}</span>
                             <ExternalLink size={14} />
                           </a>
-                        </div>
-                      )}
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAd(ad)}
+                          className="text-xs font-semibold text-[#15803D]/85 hover:text-[#0B3B24] hover:underline cursor-pointer transition-colors"
+                        >
+                          + detalhes
+                        </button>
+                      </div>
                     </div>
                   </motion.div>
                 ))}
@@ -1044,12 +1064,15 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                   className="rounded-3xl bg-white border border-[#0C261A]/10 overflow-hidden shadow-md flex flex-col"
                 >
                   {ad.image && (
-                    <div className="h-52 w-full overflow-hidden bg-stone-100">
+                    <div
+                      onClick={() => setSelectedAd(ad)}
+                      className="h-52 w-full overflow-hidden bg-stone-100 cursor-pointer group"
+                    >
                       <img
                         src={ad.image}
                         alt={ad.advertiserName}
                         referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                         loading="lazy"
                       />
                     </div>
@@ -1060,28 +1083,40 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                         Anúncio Parceiro
                       </p>
                       <h3
-                        className="font-serif font-bold text-xl leading-snug text-[#0C261A]"
+                        onClick={() => setSelectedAd(ad)}
+                        className="font-serif font-bold text-xl leading-snug text-[#0C261A] hover:text-[#15803D] transition-colors cursor-pointer"
                         style={{ color: '#0C261A' }}
                       >
                         {ad.advertiserName}
                       </h3>
                       {ad.description && (
-                        <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-line text-[#425B4E]">
+                        <p className="text-xs sm:text-sm leading-relaxed line-clamp-3 text-[#425B4E]">
                           {ad.description}
                         </p>
                       )}
                     </div>
-                    {ad.ctaUrl && (
-                      <a
-                        href={ad.ctaUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full py-3 rounded-2xl text-xs font-extrabold uppercase tracking-wider bg-[#0B3B24] text-white hover:bg-[#115535] flex items-center justify-center gap-2 shadow-sm transition-colors"
-                      >
-                        <span>{ad.ctaLabel || 'Saiba Mais'}</span>
-                        <ExternalLink size={14} />
-                      </a>
-                    )}
+                    <div className="space-y-2">
+                      {ad.ctaUrl && (
+                        <a
+                          href={ad.ctaUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-full py-3 rounded-2xl text-xs font-extrabold uppercase tracking-wider bg-[#0B3B24] text-white hover:bg-[#115535] flex items-center justify-center gap-2 shadow-sm transition-colors"
+                        >
+                          <span>{ad.ctaLabel || 'Saiba Mais'}</span>
+                          <ExternalLink size={14} />
+                        </a>
+                      )}
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAd(ad)}
+                          className="text-[11px] font-semibold text-[#15803D]/80 hover:text-[#0B3B24] hover:underline cursor-pointer transition-colors"
+                        >
+                          + detalhes
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </motion.div>
               ))}
@@ -1148,7 +1183,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
               </motion.div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {articles.map((art, idx) => (
+                {sortedArticles.map((art, idx) => (
                   <motion.article
                     key={art.id}
                     {...revealUp(idx * 0.07)}
@@ -1218,12 +1253,15 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                   className="rounded-2xl bg-white border border-[#0C261A]/10 overflow-hidden shadow-sm flex flex-col"
                 >
                   {ad.image && (
-                    <div className="h-36 w-full overflow-hidden bg-stone-100">
+                    <div
+                      onClick={() => setSelectedAd(ad)}
+                      className="h-36 w-full overflow-hidden bg-stone-100 cursor-pointer group"
+                    >
                       <img
                         src={ad.image}
                         alt={ad.advertiserName}
                         referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                         loading="lazy"
                       />
                     </div>
@@ -1234,7 +1272,8 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                         Parceiro
                       </p>
                       <h4
-                        className="font-serif font-bold text-base leading-snug text-[#0C261A]"
+                        onClick={() => setSelectedAd(ad)}
+                        className="font-serif font-bold text-base leading-snug text-[#0C261A] hover:text-[#15803D] transition-colors cursor-pointer"
                         style={{ color: '#0C261A' }}
                       >
                         {ad.advertiserName}
@@ -1245,17 +1284,28 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                         </p>
                       )}
                     </div>
-                    {ad.ctaUrl && (
-                      <a
-                        href={ad.ctaUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full py-2.5 rounded-xl text-[11px] font-extrabold uppercase tracking-wider bg-[#0B3B24] text-white hover:bg-[#115535] flex items-center justify-center gap-1.5 transition-colors"
-                      >
-                        <span>{ad.ctaLabel || 'Saiba Mais'}</span>
-                        <ExternalLink size={12} />
-                      </a>
-                    )}
+                    <div className="space-y-1.5">
+                      {ad.ctaUrl && (
+                        <a
+                          href={ad.ctaUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-full py-2.5 rounded-xl text-[11px] font-extrabold uppercase tracking-wider bg-[#0B3B24] text-white hover:bg-[#115535] flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <span>{ad.ctaLabel || 'Saiba Mais'}</span>
+                          <ExternalLink size={12} />
+                        </a>
+                      )}
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAd(ad)}
+                          className="text-[11px] font-semibold text-[#15803D]/80 hover:text-[#0B3B24] hover:underline cursor-pointer transition-colors"
+                        >
+                          + detalhes
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -1549,7 +1599,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                 className="rounded-3xl bg-[#0B3B24] text-white p-5 sm:p-7 shadow-xl flex flex-col md:flex-row items-center justify-between gap-5"
               >
                 <div className="flex flex-col sm:flex-row items-center sm:items-center text-center sm:text-left gap-4 sm:gap-5 max-w-3xl">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white shadow-md flex items-center justify-center shrink-0 overflow-hidden border-2 border-white/85">
+                  <div className="w-[84px] h-[84px] sm:w-[104px] sm:h-[104px] rounded-2xl bg-white shadow-md flex items-center justify-center shrink-0 overflow-hidden border-2 border-white/85">
                     <img
                       src={partnerLogo}
                       alt={partnerName}
@@ -2452,7 +2502,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
           onClick={() => setSelectedBrand(null)}
         >
           <div
-            className="relative w-full max-w-md rounded-3xl border shadow-2xl overflow-hidden my-auto max-h-[92vh] overflow-y-auto"
+            className="relative w-full max-w-[520px] rounded-3xl border shadow-2xl overflow-hidden my-auto max-h-[88vh] flex flex-col"
             style={{
               backgroundColor: theme.modalBg,
               borderColor: theme.primaryBorder,
@@ -2464,103 +2514,117 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
               type="button"
               onClick={() => setSelectedBrand(null)}
               aria-label="Fechar"
-              className="absolute top-6 right-6 z-10 w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer shadow-lg transition-transform active:scale-95"
+              className="absolute top-3.5 right-3.5 z-10 w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer shadow-md transition-transform active:scale-95"
               style={{
                 backgroundColor: theme.cardBgSolid,
                 borderColor: theme.primaryBorderStrong,
                 color: theme.text,
               }}
             >
-              <X size={18} />
+              <X size={16} />
             </button>
 
-            <div className="p-4 sm:p-5 pb-0">
-              <div
-                className="w-full aspect-square rounded-2xl overflow-hidden border shadow-inner bg-white"
-                style={{ borderColor: theme.primaryBorder }}
-              >
-                <img
-                  src={selectedBrand.logo || '/icon-512.png'}
-                  alt={selectedBrand.brandName}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            </div>
-
-            <div className="p-5 sm:p-6 pt-4 space-y-4">
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-widest" style={{ color: theme.primary }}>
-                  {selectedBrand.categoryName || 'Damas em movimento'}
-                </span>
-                <h3 className="text-2xl font-playfair font-bold tracking-tight mt-0.5" style={{ color: theme.categoryText }}>
-                  {selectedBrand.brandName}
-                </h3>
-                <p className="text-sm font-medium mt-0.5" style={{ color: theme.textMuted }}>
-                  por <strong style={{ color: theme.text }}>{selectedBrand.ownerName}</strong>
-                </p>
-              </div>
-
-              <div className="flex flex-wrap gap-2 text-xs" style={{ color: theme.textMuted }}>
-                {selectedBrand.city && (
-                  <span
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border"
-                    style={{ borderColor: theme.primaryBorder, backgroundColor: theme.primaryTint05 }}
-                  >
-                    <MapPin size={13} style={{ color: theme.primary }} />
-                    {selectedBrand.city}
-                  </span>
-                )}
-                <span
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border"
-                  style={{ borderColor: theme.primaryBorder, backgroundColor: theme.primaryTint05 }}
+            <div className="p-5 sm:p-6 space-y-3.5 overflow-y-auto">
+              {/* Header compacto: logo quadrada ao lado das informações principais */}
+              <div className="flex items-start gap-4 pr-8">
+                <div
+                  className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border shadow-sm bg-white shrink-0 flex items-center justify-center"
+                  style={{ borderColor: theme.primaryBorder }}
                 >
-                  {SERVICE_MODE_LABELS[selectedBrand.serviceMode] || 'Presencial e Online'}
-                </span>
+                  <img
+                    src={selectedBrand.logo || '/icon-512.png'}
+                    alt={selectedBrand.brandName}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain p-1"
+                  />
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-1">
+                  <span
+                    className="text-[10px] font-bold uppercase tracking-widest block truncate"
+                    style={{ color: theme.primary }}
+                  >
+                    {selectedBrand.categoryName || 'Damas em movimento'}
+                  </span>
+                  <h3
+                    className="text-lg sm:text-xl font-playfair font-bold tracking-tight leading-snug"
+                    style={{ color: theme.categoryText }}
+                  >
+                    {selectedBrand.brandName}
+                  </h3>
+                  <p className="text-xs font-medium" style={{ color: theme.textMuted }}>
+                    por <strong style={{ color: theme.text }}>{selectedBrand.ownerName}</strong>
+                  </p>
+
+                  <div className="flex flex-wrap gap-1.5 pt-1 text-[11px]" style={{ color: theme.textMuted }}>
+                    {selectedBrand.city && (
+                      <span
+                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border"
+                        style={{ borderColor: theme.primaryBorder, backgroundColor: theme.primaryTint05 }}
+                      >
+                        <MapPin size={11} style={{ color: theme.primary }} />
+                        {selectedBrand.city}
+                      </span>
+                    )}
+                    <span
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border"
+                      style={{ borderColor: theme.primaryBorder, backgroundColor: theme.primaryTint05 }}
+                    >
+                      {SERVICE_MODE_LABELS[selectedBrand.serviceMode] || 'Presencial e Online'}
+                    </span>
+                  </div>
+                </div>
               </div>
 
-              {selectedBrand.servicesSummary && (
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider mb-1" style={{ color: theme.primary }}>
-                    O que oferece
-                  </h4>
-                  <p className="text-sm leading-relaxed" style={{ color: theme.text }}>
-                    {selectedBrand.servicesSummary}
-                  </p>
-                </div>
-              )}
+              {(selectedBrand.servicesSummary || selectedBrand.bio) && (
+                <div
+                  className="space-y-2.5 pt-3 border-t"
+                  style={{ borderColor: theme.primaryBorder }}
+                >
+                  {selectedBrand.servicesSummary && (
+                    <div>
+                      <h4 className="text-[11px] font-bold uppercase tracking-wider mb-0.5" style={{ color: theme.primary }}>
+                        O que oferece
+                      </h4>
+                      <p className="text-xs sm:text-[13px] leading-relaxed" style={{ color: theme.text }}>
+                        {selectedBrand.servicesSummary}
+                      </p>
+                    </div>
+                  )}
 
-              {selectedBrand.bio && (
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider mb-1" style={{ color: theme.primary }}>
-                    Sobre a marca
-                  </h4>
-                  <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: theme.textMuted }}>
-                    {selectedBrand.bio}
-                  </p>
+                  {selectedBrand.bio && (
+                    <div>
+                      <h4 className="text-[11px] font-bold uppercase tracking-wider mb-0.5" style={{ color: theme.primary }}>
+                        Sobre a marca
+                      </h4>
+                      <p className="text-xs sm:text-[13px] leading-relaxed whitespace-pre-line" style={{ color: theme.textMuted }}>
+                        {selectedBrand.bio}
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
 
               {selectedBrand.keywords && selectedBrand.keywords.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
+                <div className="flex flex-wrap gap-1.5">
                   {selectedBrand.keywords.map((kw, idx) => (
                     <span
                       key={idx}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border"
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] border"
                       style={{
                         backgroundColor: theme.primaryTint08,
                         borderColor: theme.primaryBorder,
                         color: theme.text,
                       }}
                     >
-                      <Tag size={11} style={{ color: theme.primary }} />
+                      <Tag size={10} style={{ color: theme.primary }} />
                       {kw}
                     </span>
                   ))}
                 </div>
               )}
 
-              <div className="pt-3 flex flex-col gap-2.5">
+              <div className="pt-2 flex flex-col gap-2">
                 <a
                   href={buildWhatsAppUrl(
                     selectedBrand.whatsapp,
@@ -2568,47 +2632,49 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                   )}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full py-3.5 px-5 rounded-full font-bold text-xs uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 transition-transform active:scale-[0.99]"
+                  className="w-full py-3 px-5 rounded-full font-bold text-xs uppercase tracking-widest shadow-md flex items-center justify-center gap-2 transition-transform active:scale-[0.99]"
                   style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
                 >
-                  <MessageCircle size={16} />
+                  <MessageCircle size={15} />
                   <span>Chamar no WhatsApp</span>
                 </a>
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  {buildInstagramUrl(selectedBrand.instagram) && (
-                    <a
-                      href={buildInstagramUrl(selectedBrand.instagram)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="py-2.5 px-4 rounded-full border text-xs font-bold flex items-center justify-center gap-1.5"
-                      style={{
-                        borderColor: theme.primaryBorderStrong,
-                        color: theme.text,
-                        backgroundColor: theme.primaryTint05,
-                      }}
-                    >
-                      <Instagram size={14} style={{ color: theme.primary }} />
-                      <span className="truncate">{formatInstagramHandle(selectedBrand.instagram)}</span>
-                    </a>
-                  )}
-                  {sanitizeExternalUrl(selectedBrand.website) && (
-                    <a
-                      href={sanitizeExternalUrl(selectedBrand.website)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="py-2.5 px-4 rounded-full border text-xs font-bold flex items-center justify-center gap-1.5"
-                      style={{
-                        borderColor: theme.primaryBorderStrong,
-                        color: theme.text,
-                        backgroundColor: theme.primaryTint05,
-                      }}
-                    >
-                      <Globe size={14} style={{ color: theme.primary }} />
-                      <span>Site / Link</span>
-                    </a>
-                  )}
-                </div>
+                {(buildInstagramUrl(selectedBrand.instagram) || sanitizeExternalUrl(selectedBrand.website)) && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {buildInstagramUrl(selectedBrand.instagram) && (
+                      <a
+                        href={buildInstagramUrl(selectedBrand.instagram)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="py-2 px-3.5 rounded-full border text-xs font-bold flex items-center justify-center gap-1.5"
+                        style={{
+                          borderColor: theme.primaryBorderStrong,
+                          color: theme.text,
+                          backgroundColor: theme.primaryTint05,
+                        }}
+                      >
+                        <Instagram size={13} style={{ color: theme.primary }} />
+                        <span className="truncate">{formatInstagramHandle(selectedBrand.instagram)}</span>
+                      </a>
+                    )}
+                    {sanitizeExternalUrl(selectedBrand.website) && (
+                      <a
+                        href={sanitizeExternalUrl(selectedBrand.website)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="py-2 px-3.5 rounded-full border text-xs font-bold flex items-center justify-center gap-1.5"
+                        style={{
+                          borderColor: theme.primaryBorderStrong,
+                          color: theme.text,
+                          backgroundColor: theme.primaryTint05,
+                        }}
+                      >
+                        <Globe size={13} style={{ color: theme.primary }} />
+                        <span>Site / Link</span>
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -2725,6 +2791,85 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                   style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
                 >
                   Quero Participar da Comunidade
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL DE DETALHES DO ANUNCIANTE ==================== */}
+      {selectedAd && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={() => setSelectedAd(null)}
+        >
+          <div
+            className="w-full max-w-2xl rounded-3xl overflow-hidden bg-white text-[#0C261A] shadow-2xl border border-[#0C261A]/10 max-h-[90vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative shrink-0">
+              {selectedAd.image ? (
+                <div className="w-full max-h-72 sm:max-h-80 overflow-hidden bg-stone-100">
+                  <img
+                    src={selectedAd.image}
+                    alt={selectedAd.advertiserName}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              ) : (
+                <div className="h-16 bg-[#0B3B24]" />
+              )}
+              <button
+                type="button"
+                onClick={() => setSelectedAd(null)}
+                aria-label="Fechar detalhes do anunciante"
+                className="absolute top-3.5 right-3.5 p-2 rounded-full bg-black/65 hover:bg-black/80 text-white cursor-pointer transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-6 sm:p-8 space-y-4 overflow-y-auto">
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#15803D]">
+                  Parceiro / Anunciante
+                </p>
+                <h3
+                  className="font-serif font-bold text-2xl sm:text-3xl leading-snug text-[#0C261A]"
+                  style={{ color: '#0C261A' }}
+                >
+                  {selectedAd.advertiserName}
+                </h3>
+              </div>
+
+              {selectedAd.description && (
+                <p className="text-sm sm:text-base leading-relaxed whitespace-pre-line text-[#3A5246]">
+                  {selectedAd.description}
+                </p>
+              )}
+
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#0C261A]/10">
+                {selectedAd.ctaUrl ? (
+                  <a
+                    href={selectedAd.ctaUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-[#0B3B24] text-white hover:bg-[#115535] shadow-md transition-colors"
+                  >
+                    <span>{selectedAd.ctaLabel || 'Saiba Mais'}</span>
+                    <ExternalLink size={14} />
+                  </a>
+                ) : (
+                  <span />
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedAd(null)}
+                  className="px-5 py-3 rounded-full border border-[#0C261A]/20 text-xs font-bold text-[#0C261A] hover:bg-stone-100 cursor-pointer transition-colors"
+                >
+                  Fechar
                 </button>
               </div>
             </div>

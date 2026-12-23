@@ -424,6 +424,7 @@ export interface SiteArticle {
   links: SiteArticleLink[];
   publishedAtBr: string; // DD/MM/AAAA
   active: boolean;
+  featured?: boolean; // Destaque em 1º lugar no /site
   createdAt: number;
   updatedAt: number;
 }
@@ -440,10 +441,44 @@ export interface SiteAd {
   ctaUrl: string;
   startDateBr: string; // DD/MM/AAAA
   endDateBr: string; // DD/MM/AAAA
+  // Campos comerciais internos — NUNCA exibidos no /site público
+  monthlyValue?: number;
+  installmentsCount?: number; // padrão 12 parcelas
+  paymentDueDay?: number;
   active: boolean;
   order: number;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface SiteAdPaymentRecord {
+  id: string;
+  adId: string;
+  advertiserName: string;
+  adSize: SiteAdSize;
+  installmentNumber: number; // ex: 1..12
+  installmentsTotal: number; // padrão 12
+  dateBr: string; // DD/MM/AAAA
+  receivedAt: number; // UTC ms at noon BRT
+  amount: number;
+  damasShare: number; // 90%
+  easyByzShare: number; // 10%
+  paymentMethod: PaymentMethodType;
+  notes?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface SiteAdSettlementRecord {
+  id: string;
+  monthKey: string; // YYYY-MM
+  monthLabel: string; // Ex: Dezembro / 2026
+  paymentsCount: number;
+  totalAmount: number;
+  damasTotal: number; // 90%
+  easyByzTotal: number; // 10%
+  paidAt: number;
+  notes?: string;
 }
 
 export interface SiteTestimonial {

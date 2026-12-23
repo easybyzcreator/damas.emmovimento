@@ -17,6 +17,7 @@ import {
   X,
   Percent,
   SlidersHorizontal,
+  Megaphone,
 } from 'lucide-react';
 import {
   CommissionPayoutRecord,
@@ -36,6 +37,7 @@ import {
 } from '../utils/brDate';
 import { api } from '../services/apiClient';
 import { BrazilianDatePicker } from './BrazilianDatePicker';
+import { SiteAdsFinanceSection } from './SiteAdsFinanceSection';
 
 interface FinancialCommissionTabProps {
   theme: BrandTheme;
@@ -198,6 +200,9 @@ export const FinancialCommissionTab: React.FC<FinancialCommissionTabProps> = ({
     settings.commissionBeneficiary,
     settings.commissionPixKey,
   ]);
+
+  // Sub-aba do Financeiro: Assinaturas das Membras vs Anúncios do Site (90% / 10%)
+  const [financeTab, setFinanceTab] = useState<'subscriptions' | 'ads'>('subscriptions');
 
   // Payment create/edit modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -558,6 +563,43 @@ export const FinancialCommissionTab: React.FC<FinancialCommissionTabProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Sub-abas separadas do Financeiro */}
+      <div
+        className="glass rounded-3xl p-2 border inline-flex flex-wrap items-center gap-2"
+        style={{ borderColor: theme.primaryBorder }}
+      >
+        <button
+          type="button"
+          onClick={() => setFinanceTab('subscriptions')}
+          className="px-4 py-2.5 rounded-2xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
+          style={
+            financeTab === 'subscriptions'
+              ? { backgroundColor: theme.buttonBg, color: theme.buttonContrast }
+              : { color: theme.text }
+          }
+        >
+          <Wallet size={15} />
+          <span>Assinaturas das Membras</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setFinanceTab('ads')}
+          className="px-4 py-2.5 rounded-2xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
+          style={
+            financeTab === 'ads'
+              ? { backgroundColor: '#25D366', color: '#0b1c12' }
+              : { color: theme.text }
+          }
+        >
+          <Megaphone size={15} />
+          <span>Anúncios do Site (90% / 10%)</span>
+        </button>
+      </div>
+
+      {financeTab === 'ads' ? (
+        <SiteAdsFinanceSection theme={theme} onNotify={onNotify} />
+      ) : (
+      <>
       {/* Cycle Navigation & Filter Bar */}
       <div className="glass rounded-3xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -1418,6 +1460,8 @@ export const FinancialCommissionTab: React.FC<FinancialCommissionTabProps> = ({
             </form>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

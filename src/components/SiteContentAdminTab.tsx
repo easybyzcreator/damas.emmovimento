@@ -19,6 +19,9 @@ import {
   Quote,
   UserCheck,
   HelpCircle,
+  Star,
+  DollarSign,
+  Lock,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -34,7 +37,7 @@ import { getBrandTheme } from '../utils/brandTheme';
 import { api } from '../services/apiClient';
 import { compressToWebPFit } from '../utils/imageCompressor';
 import { BrazilianDatePicker } from './BrazilianDatePicker';
-import { sanitizeExternalUrl } from '../utils/brDate';
+import { maskCurrencyBRL, sanitizeExternalUrl } from '../utils/brDate';
 import {
   SiteFaqAdminPanel,
   SiteFounderPartnerAdminPanel,
@@ -53,27 +56,52 @@ const ARTICLE_CATEGORIES = ['Entrevista', 'Matéria', 'Novidade', 'História de 
 
 const AD_SIZE_META: Record<
   SiteAdSize,
-  { label: string; shortLabel: string; hint: string; badgeBg: string }
+  { label: string; shortLabel: string; dimensions: string; hint: string; badgeBg: string }
 > = {
   pequeno: {
     label: 'Pequeno (P)',
     shortLabel: 'Pequeno',
+    dimensions: '800 × 450 px (16:9 horizontal)',
     hint: '3 cards por linha — fica abaixo de Entrevistas & Matérias no /site',
     badgeBg: '#3b82f6',
   },
   medio: {
     label: 'Médio (M)',
     shortLabel: 'Médio',
+    dimensions: '1000 × 600 px (5:3 horizontal)',
     hint: '2 cards lado a lado — fica abaixo do Projeto Associado Damas no /site',
     badgeBg: '#8b5cf6',
   },
   grande: {
     label: 'Grande (G)',
     shortLabel: 'Grande',
+    dimensions: '1200 × 750 px (16:10 horizontal)',
     hint: 'Banner largura total — destaque nobre logo abaixo da Vitrine de Marcas no /site',
     badgeBg: '#f59e0b',
   },
 };
+
+function formatAdMoneyBRL(value: number): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  return safe.toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function adNumberToMaskedBRL(value?: number): string {
+  const n = Number(value) || 0;
+  if (n <= 0) return '';
+  return maskCurrencyBRL(String(Math.round(n * 100)));
+}
+
+function parseAdMaskedBRL(masked: string): number {
+  const digits = String(masked || '').replace(/\D/g, '');
+  if (!digits) return 0;
+  return Math.round(parseInt(digits, 10)) / 100;
+}
 
 function parseBrDateToYmd(dateBr?: string): number | null {
   const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(dateBr || '').trim());
@@ -135,6 +163,7 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
     links: SiteArticleLink[];
     publishedAtBr: string;
     active: boolean;
+    featured: boolean;
   }>({
     title: '',
     category: 'Entrevista',
@@ -145,6 +174,7 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
     links: [],
     publishedAtBr: getTodayBr(),
     active: true,
+    featured: false,
   });
 
   // --- AD FORM ---
@@ -161,6 +191,8 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
     ctaUrl: string;
     startDateBr: string;
     endDateBr: string;
+    monthlyValueStr: string;
+    installmentsCount: number;
     active: boolean;
     order: number;
   }>({
@@ -172,6 +204,8 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
     ctaUrl: '',
     startDateBr: getTodayBr(),
     endDateBr: '',
+    monthlyValueStr: '',
+    installmentsCount: 12,
     active: true,
     order: 0,
   });
@@ -245,6 +279,11 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
   }, [loadContent]);
 
   // --- ARTICLE HANDLERS ---
+  const sortArticlesList = (list: SiteArticle[]) =>
+    [...list].sort(
+      (a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (b.createdAt || 0) - (a.createdAt || 0)
+    );
+
   const openNewArticle = () => {
     setEditingArticleId(null);
     setArticleForm({
@@ -257,6 +296,7 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
       links: [{ label: '', url: '' }],
       publishedAtBr: getTodayBr(),
       active: true,
+      featured: false,
     });
     setArticleFormOpen(true);
   };
@@ -273,6 +313,7 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
       links: art.links && art.links.length > 0 ? [...art.links] : [],
       publishedAtBr: art.publishedAtBr || getTodayBr(),
       active: art.active !== false,
+      featured: Boolean(art.featured),
     });
     setArticleFormOpen(true);
   };
@@ -296,11 +337,26 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
       };
       if (editingArticleId) {
         const res = await api.adminUpdateSiteArticle(editingArticleId, payload);
-        setArticles((prev) => prev.map((a) => (a.id === editingArticleId ? res.article : a)));
+        setArticles((prev) =>
+          sortArticlesList(
+            prev.map((a) =>
+              a.id === editingArticleId
+                ? res.article
+                : res.article.featured
+                  ? { ...a, featured: false }
+                  : a
+            )
+          )
+        );
         toast.success('Matéria atualizada com sucesso!');
       } else {
         const res = await api.adminCreateSiteArticle(payload);
-        setArticles((prev) => [res.article, ...prev]);
+        setArticles((prev) =>
+          sortArticlesList([
+            res.article,
+            ...prev.map((a) => (res.article.featured ? { ...a, featured: false } : a)),
+          ])
+        );
         toast.success('Matéria publicada no /site!');
       }
       setArticleFormOpen(false);
@@ -324,10 +380,35 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
   const handleToggleArticleActive = async (art: SiteArticle) => {
     try {
       const res = await api.adminUpdateSiteArticle(art.id, { active: !art.active });
-      setArticles((prev) => prev.map((a) => (a.id === art.id ? res.article : a)));
+      setArticles((prev) => sortArticlesList(prev.map((a) => (a.id === art.id ? res.article : a))));
       toast.success(res.article.active ? 'Matéria visível no /site.' : 'Matéria ocultada.');
     } catch (err: any) {
       toast.error(err?.message || 'Erro ao alterar status.');
+    }
+  };
+
+  const handleToggleArticleFeatured = async (art: SiteArticle) => {
+    try {
+      const nextFeatured = !art.featured;
+      const res = await api.adminUpdateSiteArticle(art.id, { featured: nextFeatured });
+      setArticles((prev) =>
+        sortArticlesList(
+          prev.map((a) =>
+            a.id === art.id
+              ? res.article
+              : nextFeatured
+                ? { ...a, featured: false }
+                : a
+          )
+        )
+      );
+      toast.success(
+        nextFeatured
+          ? 'Matéria destacada em 1º lugar no /site!'
+          : 'Destaque de 1º lugar removido.'
+      );
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao definir matéria em destaque.');
     }
   };
 
@@ -343,6 +424,8 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
       ctaUrl: '',
       startDateBr: getTodayBr(),
       endDateBr: '',
+      monthlyValueStr: '',
+      installmentsCount: 12,
       active: true,
       order: ads.length,
     });
@@ -360,6 +443,8 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
       ctaUrl: ad.ctaUrl || '',
       startDateBr: ad.startDateBr || '',
       endDateBr: ad.endDateBr || '',
+      monthlyValueStr: adNumberToMaskedBRL(ad.monthlyValue),
+      installmentsCount: ad.installmentsCount || 12,
       active: ad.active !== false,
       order: ad.order ?? 0,
     });
@@ -380,9 +465,20 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
     }
     setSavingAd(true);
     try {
+      const monthlyValue = parseAdMaskedBRL(adForm.monthlyValueStr);
       const payload = {
-        ...adForm,
+        advertiserName: adForm.advertiserName,
+        size: adForm.size,
+        image: adForm.image,
+        description: adForm.description,
+        ctaLabel: adForm.ctaLabel,
         ctaUrl: sanitizeExternalUrl(adForm.ctaUrl.trim()),
+        startDateBr: adForm.startDateBr,
+        endDateBr: adForm.endDateBr,
+        monthlyValue,
+        installmentsCount: Math.max(1, Math.min(60, Number(adForm.installmentsCount) || 12)),
+        active: adForm.active,
+        order: adForm.order,
       };
       if (editingAdId) {
         const res = await api.adminUpdateSiteAd(editingAdId, payload);
@@ -805,6 +901,31 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
                 )}
               </div>
 
+              <div
+                className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl border"
+                style={{
+                  borderColor: articleForm.featured ? '#f59e0b' : theme.primaryBorder,
+                  backgroundColor: articleForm.featured ? 'rgba(245, 158, 11, 0.10)' : 'transparent',
+                }}
+              >
+                <label className="flex items-center gap-2.5 text-xs font-bold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={articleForm.featured}
+                    onChange={(e) => setArticleForm({ ...articleForm, featured: e.target.checked })}
+                    className="w-4 h-4 accent-[#f59e0b]"
+                  />
+                  <Star
+                    size={15}
+                    className={articleForm.featured ? 'text-amber-400 fill-amber-400' : 'opacity-70'}
+                  />
+                  <span>Destacar esta matéria em 1º lugar no /site</span>
+                </label>
+                <span className="text-[11px] opacity-75">
+                  Aparece sempre como matéria principal no topo do bloco de Entrevistas &amp; Matérias.
+                </span>
+              </div>
+
               <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -841,21 +962,39 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {articles.map((art) => (
-                <div key={art.id} className="glass rounded-3xl overflow-hidden border flex flex-col" style={{ borderColor: theme.primaryBorder }}>
+                <div
+                  key={art.id}
+                  className="glass rounded-3xl overflow-hidden border flex flex-col"
+                  style={{ borderColor: art.featured ? '#f59e0b' : theme.primaryBorder }}
+                >
                   {art.coverImage && (
-                    <div className="h-44 w-full overflow-hidden bg-black/20">
+                    <div className="h-44 w-full overflow-hidden bg-black/20 relative">
                       <img src={art.coverImage} alt={art.title} className="w-full h-full object-cover" />
+                      {art.featured && (
+                        <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-400 text-[#0b1c12] shadow-md">
+                          <Star size={11} className="fill-current" />
+                          Destaque em 1º lugar
+                        </span>
+                      )}
                     </div>
                   )}
                   <div className="p-5 flex-1 flex flex-col justify-between gap-3">
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span
-                          className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider"
-                          style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
-                        >
-                          {art.category}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider"
+                            style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                          >
+                            {art.category}
+                          </span>
+                          {art.featured && !art.coverImage && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-400 text-[#0b1c12]">
+                              <Star size={10} className="fill-current" />
+                              1º lugar no /site
+                            </span>
+                          )}
+                        </div>
                         <div className="flex items-center gap-2 text-[11px] opacity-75">
                           <span>{art.publishedAtBr}</span>
                           <span
@@ -889,15 +1028,35 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
                     </div>
 
                     <div className="pt-3 border-t flex flex-wrap items-center justify-between gap-2" style={{ borderColor: theme.primaryBorder }}>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleArticleActive(art)}
-                        className="px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1 cursor-pointer"
-                        style={{ borderColor: theme.primaryBorder }}
-                      >
-                        {art.active ? <EyeOff size={13} /> : <Eye size={13} />}
-                        <span>{art.active ? 'Ocultar' : 'Publicar'}</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleArticleFeatured(art)}
+                          className="px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                          style={
+                            art.featured
+                              ? {
+                                  borderColor: '#f59e0b',
+                                  backgroundColor: 'rgba(245, 158, 11, 0.16)',
+                                  color: '#fbbf24',
+                                }
+                              : { borderColor: theme.primaryBorder }
+                          }
+                          title="Escolher esta matéria para aparecer em 1º lugar no /site"
+                        >
+                          <Star size={13} className={art.featured ? 'fill-current' : ''} />
+                          <span>{art.featured ? 'Em 1º lugar' : 'Destacar em 1º'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleArticleActive(art)}
+                          className="px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1 cursor-pointer"
+                          style={{ borderColor: theme.primaryBorder }}
+                        >
+                          {art.active ? <EyeOff size={13} /> : <Eye size={13} />}
+                          <span>{art.active ? 'Ocultar' : 'Publicar'}</span>
+                        </button>
+                      </div>
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
@@ -986,7 +1145,18 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
                             : { borderColor: theme.primaryBorder }
                         }
                       >
-                        <span className="text-xs font-extrabold block">{meta.label}</span>
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="text-xs font-extrabold block">{meta.label}</span>
+                        </div>
+                        <span
+                          className="inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-md"
+                          style={{
+                            backgroundColor: selected ? 'rgba(37, 211, 102, 0.22)' : theme.primaryTint08,
+                            color: selected ? '#25D366' : theme.primary,
+                          }}
+                        >
+                          Arte ideal: {meta.dimensions}
+                        </span>
                         <span className="text-[11px] opacity-75 block leading-snug">{meta.hint}</span>
                       </button>
                     );
@@ -1045,6 +1215,9 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
                       }}
                     />
                   </label>
+                  <p className="text-[11px] font-bold text-emerald-400">
+                    Tamanho recomendado para {AD_SIZE_META[adForm.size].label}: {AD_SIZE_META[adForm.size].dimensions}
+                  </p>
                   <p className="text-[11px] opacity-75">
                     Otimizado automaticamente em WebP leve para carregamento rápido no /site.
                   </p>
@@ -1163,6 +1336,92 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
                 </p>
               </div>
 
+              {/* Acordo Comercial do Anúncio (Uso Interno — Nunca exibido no /site) */}
+              {(() => {
+                const monthlyVal = parseAdMaskedBRL(adForm.monthlyValueStr);
+                const parcels = Math.max(1, Number(adForm.installmentsCount) || 12);
+                const damasMonth = Math.round(monthlyVal * 90) / 100;
+                const easyByzMonth = Math.round((monthlyVal - damasMonth) * 100) / 100;
+                const contractTotal = Math.round(monthlyVal * parcels * 100) / 100;
+                return (
+                  <div
+                    className="p-4 rounded-2xl border space-y-3"
+                    style={{
+                      borderColor: 'rgba(245, 158, 11, 0.45)',
+                      backgroundColor: 'rgba(245, 158, 11, 0.08)',
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 text-amber-400">
+                        <DollarSign size={14} />
+                        <span>Valor Comercial do Anúncio (Financeiro 90% / 10%)</span>
+                      </p>
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                        <Lock size={10} />
+                        Uso interno · Não aparece no /site
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold mb-1">Valor Mensal Acordado (R$)</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={adForm.monthlyValueStr}
+                          onChange={(e) =>
+                            setAdForm({ ...adForm, monthlyValueStr: maskCurrencyBRL(e.target.value) })
+                          }
+                          placeholder="R$ 0,00"
+                          className="w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono font-bold"
+                          style={{
+                            backgroundColor: theme.inputBg,
+                            borderColor: theme.inputBorder,
+                            color: theme.inputText,
+                          }}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold mb-1">Nº de Parcelas Mensais</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={60}
+                          value={adForm.installmentsCount}
+                          onChange={(e) =>
+                            setAdForm({
+                              ...adForm,
+                              installmentsCount: Math.max(1, Math.min(60, Number(e.target.value) || 12)),
+                            })
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono font-bold"
+                          style={{
+                            backgroundColor: theme.inputBg,
+                            borderColor: theme.inputBorder,
+                            color: theme.inputText,
+                          }}
+                        />
+                      </div>
+                      <div className="flex flex-col justify-end pb-1 text-[11px] space-y-0.5">
+                        <span className="opacity-75">
+                          Total ({parcels}x): <strong className="opacity-100">{formatAdMoneyBRL(contractTotal)}</strong>
+                        </span>
+                        <span className="text-emerald-400 font-bold">
+                          Damas (90%): {formatAdMoneyBRL(damasMonth)}/mês
+                        </span>
+                        <span className="text-amber-300 font-bold">
+                          Easy Byz (10%): {formatAdMoneyBRL(easyByzMonth)}/mês
+                        </span>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] opacity-75">
+                      Este valor alimenta automaticamente a aba <strong>Financeiro &amp; Comissões → Anúncios do Site (90% / 10%)</strong> para controle mensal das 12 parcelas e acerto de comissão. Nunca é exibido no site público.
+                    </p>
+                  </div>
+                );
+              })()}
+
               <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -1243,6 +1502,26 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
                             <strong>Término:</strong> {ad.endDateBr || 'Sem limite'}
                           </span>
                         </div>
+
+                        {(ad.monthlyValue ?? 0) > 0 && (
+                          <div
+                            className="p-2.5 rounded-xl border text-[11px] flex flex-wrap items-center justify-between gap-2"
+                            style={{
+                              borderColor: 'rgba(245, 158, 11, 0.35)',
+                              backgroundColor: 'rgba(245, 158, 11, 0.08)',
+                            }}
+                          >
+                            <span className="inline-flex items-center gap-1.5 font-bold text-amber-300">
+                              <Lock size={11} />
+                              <span>
+                                {ad.installmentsCount || 12}x de {formatAdMoneyBRL(ad.monthlyValue || 0)}/mês
+                              </span>
+                            </span>
+                            <span className="opacity-85">
+                              Damas 90%: <strong>{formatAdMoneyBRL(Math.round((ad.monthlyValue || 0) * 90) / 100)}</strong> · Easy Byz 10%: <strong>{formatAdMoneyBRL(Math.round(((ad.monthlyValue || 0) - Math.round((ad.monthlyValue || 0) * 90) / 100) * 100) / 100)}</strong>
+                            </span>
+                          </div>
+                        )}
 
                         {ad.ctaUrl && (
                           <a

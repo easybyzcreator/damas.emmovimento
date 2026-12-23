@@ -270,13 +270,17 @@ const CONTRACT_TEMPLATE_DOC_ID = 'ctr_template';
 const SITE_ARTICLE_DOC_PREFIX = 'art_';
 const SITE_AD_DOC_PREFIX = 'ad_';
 const SITE_TESTIMONIAL_DOC_PREFIX = 'dep_';
+const SITE_AD_PAYMENT_DOC_PREFIX = 'adpay_';
+const SITE_AD_SETTLEMENT_DOC_PREFIX = 'adset_';
 
 function isNonEventInterestDoc(docId: string): boolean {
   return (
     docId.startsWith(CONTRACT_DOC_PREFIX) ||
     docId.startsWith(SITE_ARTICLE_DOC_PREFIX) ||
     docId.startsWith(SITE_AD_DOC_PREFIX) ||
-    docId.startsWith(SITE_TESTIMONIAL_DOC_PREFIX)
+    docId.startsWith(SITE_TESTIMONIAL_DOC_PREFIX) ||
+    docId.startsWith(SITE_AD_PAYMENT_DOC_PREFIX) ||
+    docId.startsWith(SITE_AD_SETTLEMENT_DOC_PREFIX)
   );
 }
 
@@ -308,6 +312,7 @@ interface SiteArticle {
   links: SiteArticleLink[];
   publishedAtBr: string;
   active: boolean;
+  featured?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -324,10 +329,55 @@ interface SiteAd {
   ctaUrl: string;
   startDateBr: string;
   endDateBr: string;
+  // Uso interno exclusivo do Painel Admin — nunca retornado na API pública do /site
+  monthlyValue?: number;
+  installmentsCount?: number;
+  paymentDueDay?: number;
   active: boolean;
   order: number;
   createdAt: number;
   updatedAt: number;
+}
+
+interface SiteAdPaymentRecord {
+  id: string;
+  adId: string;
+  advertiserName: string;
+  adSize: SiteAdSize;
+  installmentNumber: number;
+  installmentsTotal: number;
+  dateBr: string;
+  receivedAt: number;
+  amount: number;
+  damasShare: number; // 90%
+  easyByzShare: number; // 10%
+  paymentMethod: 'pix' | 'boleto' | 'cartao' | 'dinheiro' | 'outro';
+  notes?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+interface SiteAdSettlementRecord {
+  id: string;
+  monthKey: string; // YYYY-MM
+  monthLabel: string;
+  paymentsCount: number;
+  totalAmount: number;
+  damasTotal: number; // 90%
+  easyByzTotal: number; // 10%
+  paidAt: number;
+  notes?: string;
+}
+
+function parseAdPaymentDateMs(dateBr: string): number {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(dateBr || '').trim());
+  if (!m) return Date.now();
+  const dd = Number(m[1]);
+  const mm = Number(m[2]);
+  const yyyy = Number(m[3]);
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31 || yyyy < 2000 || yyyy > 2100) return Date.now();
+  // Noon BRT (15:00 UTC) avoids timezone day-boundary drift
+  return Date.UTC(yyyy, mm - 1, dd, 15, 0, 0);
 }
 
 function parseBrDateToYmd(dateBr: string): number | null {
@@ -3449,7 +3499,14 @@ export function createApiApp(): Express {
         } else if (d.id.startsWith(SITE_AD_DOC_PREFIX)) {
           const item = d.data() as SiteAd;
           if (item && isAdWithinDateWindow(item)) {
-            ads.push({ ...item, id: item.id || d.id.slice(SITE_AD_DOC_PREFIX.length) });
+            // Segurança / Privacidade: NUNCA expor valores comerciais no /site público
+            const {
+              monthlyValue: _mv,
+              installmentsCount: _ic,
+              paymentDueDay: _pd,
+              ...publicAd
+            } = item;
+            ads.push({ ...publicAd, id: item.id || d.id.slice(SITE_AD_DOC_PREFIX.length) });
           }
         } else if (d.id.startsWith(SITE_TESTIMONIAL_DOC_PREFIX)) {
           const item = d.data() as SiteTestimonial;
@@ -3462,7 +3519,9 @@ export function createApiApp(): Express {
         }
       }
 
-      articles.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      articles.sort(
+        (a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (b.createdAt || 0) - (a.createdAt || 0)
+      );
       ads.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (b.createdAt || 0) - (a.createdAt || 0));
       testimonials.sort(
         (a, b) => (a.order ?? 0) - (b.order ?? 0) || (b.createdAt || 0) - (a.createdAt || 0)
@@ -3504,7 +3563,9 @@ export function createApiApp(): Express {
         }
       }
 
-      articles.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      articles.sort(
+        (a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (b.createdAt || 0) - (a.createdAt || 0)
+      );
       ads.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (b.createdAt || 0) - (a.createdAt || 0));
       testimonials.sort(
         (a, b) => (a.order ?? 0) - (b.order ?? 0) || (b.createdAt || 0) - (a.createdAt || 0)
@@ -3528,6 +3589,22 @@ export function createApiApp(): Express {
       .filter((l) => Boolean(l.url));
   };
 
+  const clearOtherFeaturedArticles = async (keepDocId: string) => {
+    const snap = await getDocs(collection(db, 'eventos_interesses'));
+    const tasks: Promise<void>[] = [];
+    for (const d of snap.docs) {
+      if (d.id.startsWith(SITE_ARTICLE_DOC_PREFIX) && d.id !== keepDocId) {
+        const data = d.data() as SiteArticle;
+        if (data?.featured) {
+          tasks.push(setDoc(d.ref, { ...data, featured: false, updatedAt: Date.now() }));
+        }
+      }
+    }
+    if (tasks.length > 0) {
+      await Promise.all(tasks);
+    }
+  };
+
   app.post('/api/admin/site-articles', requireAdmin, async (req, res) => {
     try {
       const body = (req.body || {}) as Record<string, any>;
@@ -3541,6 +3618,8 @@ export function createApiApp(): Express {
       const todayBr = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(
         new Date()
       );
+      const isFeatured = Boolean(body.featured);
+      const docId = `${SITE_ARTICLE_DOC_PREFIX}${id}`;
       const article: SiteArticle = {
         id,
         title,
@@ -3552,10 +3631,14 @@ export function createApiApp(): Express {
         links: sanitizeArticleLinks(body.links),
         publishedAtBr: cleanString(body.publishedAtBr, 20) || todayBr,
         active: body.active !== false,
+        featured: isFeatured,
         createdAt: now,
         updatedAt: now,
       };
-      await setDoc(doc(db, 'eventos_interesses', `${SITE_ARTICLE_DOC_PREFIX}${id}`), article);
+      if (isFeatured) {
+        await clearOtherFeaturedArticles(docId);
+      }
+      await setDoc(doc(db, 'eventos_interesses', docId), article);
       return res.status(201).json({ article });
     } catch (err) {
       console.error('[admin/site-articles POST] error:', err);
@@ -3582,6 +3665,8 @@ export function createApiApp(): Express {
       if (!title || !content) {
         return res.status(400).json({ error: 'Informe o título e o texto da matéria/entrevista.' });
       }
+      const nextFeatured =
+        typeof body.featured === 'boolean' ? body.featured : Boolean(existing.featured);
       const updated: SiteArticle = {
         ...existing,
         title,
@@ -3600,8 +3685,12 @@ export function createApiApp(): Express {
             ? cleanString(body.publishedAtBr, 20) || existing.publishedAtBr
             : existing.publishedAtBr,
         active: typeof body.active === 'boolean' ? body.active : existing.active,
+        featured: nextFeatured,
         updatedAt: Date.now(),
       };
+      if (nextFeatured) {
+        await clearOtherFeaturedArticles(docId);
+      }
       await setDoc(ref, updated);
       return res.json({ article: updated });
     } catch (err) {
@@ -3630,6 +3719,18 @@ export function createApiApp(): Express {
     return 'medio';
   };
 
+  const sanitizeAdMoney = (raw: unknown): number => {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0) return 0;
+    return Math.round(n * 100) / 100;
+  };
+
+  const sanitizeAdInstallments = (raw: unknown, fallback = 12): number => {
+    const n = Math.round(Number(raw));
+    if (!Number.isFinite(n) || n < 1) return fallback;
+    return Math.min(60, Math.max(1, n));
+  };
+
   app.post('/api/admin/site-ads', requireAdmin, async (req, res) => {
     try {
       const body = (req.body || {}) as Record<string, any>;
@@ -3650,6 +3751,11 @@ export function createApiApp(): Express {
         ctaUrl,
         startDateBr: cleanString(body.startDateBr, 20),
         endDateBr: cleanString(body.endDateBr, 20),
+        monthlyValue: sanitizeAdMoney(body.monthlyValue),
+        installmentsCount: sanitizeAdInstallments(body.installmentsCount, 12),
+        ...(Number.isFinite(Number(body.paymentDueDay)) && Number(body.paymentDueDay) >= 1 && Number(body.paymentDueDay) <= 31
+          ? { paymentDueDay: Math.round(Number(body.paymentDueDay)) }
+          : {}),
         active: body.active !== false,
         order: Number.isFinite(Number(body.order)) ? Number(body.order) : 0,
         createdAt: now,
@@ -3681,6 +3787,14 @@ export function createApiApp(): Express {
       if (!advertiserName) {
         return res.status(400).json({ error: 'Informe o nome do anunciante.' });
       }
+      const nextDueDay =
+        body.paymentDueDay !== undefined
+          ? Number.isFinite(Number(body.paymentDueDay)) &&
+            Number(body.paymentDueDay) >= 1 &&
+            Number(body.paymentDueDay) <= 31
+            ? Math.round(Number(body.paymentDueDay))
+            : undefined
+          : existing.paymentDueDay;
       const updated: SiteAd = {
         ...existing,
         advertiserName,
@@ -3700,6 +3814,15 @@ export function createApiApp(): Express {
           body.startDateBr !== undefined ? cleanString(body.startDateBr, 20) : existing.startDateBr,
         endDateBr:
           body.endDateBr !== undefined ? cleanString(body.endDateBr, 20) : existing.endDateBr,
+        monthlyValue:
+          body.monthlyValue !== undefined
+            ? sanitizeAdMoney(body.monthlyValue)
+            : existing.monthlyValue ?? 0,
+        installmentsCount:
+          body.installmentsCount !== undefined
+            ? sanitizeAdInstallments(body.installmentsCount, 12)
+            : existing.installmentsCount ?? 12,
+        ...(nextDueDay !== undefined ? { paymentDueDay: nextDueDay } : {}),
         active: typeof body.active === 'boolean' ? body.active : existing.active,
         order:
           body.order !== undefined && Number.isFinite(Number(body.order))
@@ -3707,6 +3830,9 @@ export function createApiApp(): Express {
             : existing.order,
         updatedAt: Date.now(),
       };
+      if (nextDueDay === undefined && 'paymentDueDay' in updated) {
+        delete updated.paymentDueDay;
+      }
       await setDoc(ref, updated);
       return res.json({ ad: updated });
     } catch (err) {
@@ -3724,6 +3850,173 @@ export function createApiApp(): Express {
     } catch (err) {
       console.error('[admin/site-ads/:id DELETE] error:', err);
       return res.status(500).json({ error: 'Erro ao excluir anúncio.' });
+    }
+  });
+
+  // =========================================================================
+  // FINANCEIRO DE ANÚNCIOS DO SITE (Comissão 90% Damas / 10% Easy Byz · 12x)
+  // =========================================================================
+
+  app.get('/api/admin/ad-finance', requireAdmin, async (_req, res) => {
+    try {
+      const snap = await getDocs(collection(db, 'eventos_interesses'));
+      const ads: SiteAd[] = [];
+      const payments: SiteAdPaymentRecord[] = [];
+      const settlements: SiteAdSettlementRecord[] = [];
+
+      for (const d of snap.docs) {
+        if (d.id.startsWith(SITE_AD_DOC_PREFIX)) {
+          const item = d.data() as SiteAd;
+          if (item) {
+            ads.push({ ...item, id: item.id || d.id.slice(SITE_AD_DOC_PREFIX.length) });
+          }
+        } else if (d.id.startsWith(SITE_AD_PAYMENT_DOC_PREFIX)) {
+          const item = d.data() as SiteAdPaymentRecord;
+          if (item) {
+            payments.push({ ...item, id: item.id || d.id.slice(SITE_AD_PAYMENT_DOC_PREFIX.length) });
+          }
+        } else if (d.id.startsWith(SITE_AD_SETTLEMENT_DOC_PREFIX)) {
+          const item = d.data() as SiteAdSettlementRecord;
+          if (item) {
+            settlements.push({
+              ...item,
+              id: item.id || d.id.slice(SITE_AD_SETTLEMENT_DOC_PREFIX.length),
+            });
+          }
+        }
+      }
+
+      ads.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || (b.createdAt || 0) - (a.createdAt || 0));
+      payments.sort((a, b) => (b.receivedAt || 0) - (a.receivedAt || 0) || (b.createdAt || 0) - (a.createdAt || 0));
+      settlements.sort((a, b) => (b.monthKey || '').localeCompare(a.monthKey || ''));
+
+      return res.json({ ads, payments, settlements });
+    } catch (err) {
+      console.error('[admin/ad-finance GET] error:', err);
+      return res.status(500).json({ error: 'Erro ao carregar financeiro de anúncios.' });
+    }
+  });
+
+  app.post('/api/admin/ad-finance/payments', requireAdmin, async (req, res) => {
+    try {
+      const body = (req.body || {}) as Record<string, any>;
+      const adId = cleanString(body.adId, 100);
+      const advertiserName = cleanString(body.advertiserName, 140);
+      const amount = sanitizeAdMoney(body.amount);
+      if (!advertiserName || amount <= 0) {
+        return res
+          .status(400)
+          .json({ error: 'Informe o anunciante e um valor de parcela maior que zero.' });
+      }
+      const todayBr = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(
+        new Date()
+      );
+      const dateBr = cleanString(body.dateBr, 20) || todayBr;
+      const receivedAt = parseAdPaymentDateMs(dateBr);
+      const installmentsTotal = sanitizeAdInstallments(body.installmentsTotal, 12);
+      const installmentNumber = Math.min(
+        installmentsTotal,
+        Math.max(1, Math.round(Number(body.installmentNumber) || 1))
+      );
+      const damasShare = Math.round(amount * 90) / 100;
+      const easyByzShare = Math.round((amount - damasShare) * 100) / 100;
+      const validMethods = ['pix', 'boleto', 'cartao', 'dinheiro', 'outro'] as const;
+      const rawMethod = String(body.paymentMethod || 'pix').toLowerCase().trim();
+      const paymentMethod = (validMethods as readonly string[]).includes(rawMethod)
+        ? (rawMethod as SiteAdPaymentRecord['paymentMethod'])
+        : 'pix';
+
+      const id = crypto.randomUUID().slice(0, 12);
+      const now = Date.now();
+      const payment: SiteAdPaymentRecord = {
+        id,
+        adId: adId || id,
+        advertiserName,
+        adSize: normalizeAdSize(body.adSize),
+        installmentNumber,
+        installmentsTotal,
+        dateBr,
+        receivedAt,
+        amount,
+        damasShare,
+        easyByzShare,
+        paymentMethod,
+        notes: cleanString(body.notes, 300),
+        createdAt: now,
+        updatedAt: now,
+      };
+      await setDoc(doc(db, 'eventos_interesses', `${SITE_AD_PAYMENT_DOC_PREFIX}${id}`), payment);
+      return res.status(201).json({ payment });
+    } catch (err) {
+      console.error('[admin/ad-finance/payments POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao registrar parcela do anúncio.' });
+    }
+  });
+
+  app.delete('/api/admin/ad-finance/payments/:id', requireAdmin, async (req, res) => {
+    try {
+      const payId = cleanString(req.params.id, 100);
+      const docId = payId.startsWith(SITE_AD_PAYMENT_DOC_PREFIX)
+        ? payId
+        : `${SITE_AD_PAYMENT_DOC_PREFIX}${payId}`;
+      await deleteDoc(doc(db, 'eventos_interesses', docId));
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/ad-finance/payments/:id DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao remover parcela do anúncio.' });
+    }
+  });
+
+  app.post('/api/admin/ad-finance/settlements', requireAdmin, async (req, res) => {
+    try {
+      const body = (req.body || {}) as Record<string, any>;
+      const monthKey = cleanString(body.monthKey, 20);
+      if (!/^\d{4}-\d{2}$/.test(monthKey)) {
+        return res.status(400).json({ error: 'Informe um mês válido (AAAA-MM) para o acerto.' });
+      }
+      const totalAmount = sanitizeAdMoney(body.totalAmount);
+      const damasTotal =
+        body.damasTotal !== undefined
+          ? sanitizeAdMoney(body.damasTotal)
+          : Math.round(totalAmount * 90) / 100;
+      const easyByzTotal =
+        body.easyByzTotal !== undefined
+          ? sanitizeAdMoney(body.easyByzTotal)
+          : Math.round((totalAmount - damasTotal) * 100) / 100;
+
+      const settlement: SiteAdSettlementRecord = {
+        id: monthKey,
+        monthKey,
+        monthLabel: cleanString(body.monthLabel, 60) || monthKey,
+        paymentsCount: Math.max(0, Math.round(Number(body.paymentsCount) || 0)),
+        totalAmount,
+        damasTotal,
+        easyByzTotal,
+        paidAt: Date.now(),
+        notes: cleanString(body.notes, 300),
+      };
+      await setDoc(
+        doc(db, 'eventos_interesses', `${SITE_AD_SETTLEMENT_DOC_PREFIX}${monthKey}`),
+        settlement
+      );
+      return res.status(201).json({ settlement });
+    } catch (err) {
+      console.error('[admin/ad-finance/settlements POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao registrar acerto mensal dos anúncios.' });
+    }
+  });
+
+  app.delete('/api/admin/ad-finance/settlements/:id', requireAdmin, async (req, res) => {
+    try {
+      const setId = cleanString(req.params.id, 100);
+      const docId = setId.startsWith(SITE_AD_SETTLEMENT_DOC_PREFIX)
+        ? setId
+        : `${SITE_AD_SETTLEMENT_DOC_PREFIX}${setId}`;
+      await deleteDoc(doc(db, 'eventos_interesses', docId));
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/ad-finance/settlements/:id DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao excluir registro de acerto mensal.' });
     }
   });
 

@@ -363,4 +363,36 @@ export const api = {
       { method: 'DELETE' },
       'admin'
     ),
+
+  // Admin Site Ads Finance (Comissão 90% Damas / 10% Easy Byz · Planos 12x)
+  adminGetAdFinance: () =>
+    requestJson<{ ads: any[]; payments: any[]; settlements: any[] }>(
+      '/api/admin/ad-finance',
+      { method: 'GET' },
+      'admin'
+    ),
+  adminCreateAdPayment: (data: Record<string, unknown>) =>
+    requestJson<{ payment: any }>(
+      '/api/admin/ad-finance/payments',
+      { method: 'POST', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminDeleteAdPayment: (paymentId: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/ad-finance/payments/${encodeURIComponent(paymentId)}`,
+      { method: 'DELETE' },
+      'admin'
+    ),
+  adminCreateAdSettlement: (data: Record<string, unknown>) =>
+    requestJson<{ settlement: any }>(
+      '/api/admin/ad-finance/settlements',
+      { method: 'POST', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminDeleteAdSettlement: (settlementId: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/ad-finance/settlements/${encodeURIComponent(settlementId)}`,
+      { method: 'DELETE' },
+      'admin'
+    ),
 };

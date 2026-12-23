@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Smartphone, X, Share, PlusSquare, MoreVertical, Download } from 'lucide-react';
 import { CommunitySettings } from '../types';
-import { getBrandTheme } from '../utils/brandTheme';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -11,12 +10,15 @@ interface BeforeInstallPromptEvent extends Event {
 
 interface PwaInstallBannerProps {
   settings: CommunitySettings;
+  maxWidthClass?: string;
 }
 
 const DISMISS_SESSION_KEY = 'damas_pwa_banner_dismissed';
 
-export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({ settings }) => {
-  const theme = getBrandTheme(settings);
+export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({
+  settings,
+  maxWidthClass = 'max-w-2xl',
+}) => {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [dismissed, setDismissed] = useState<boolean>(() => {
     try {
@@ -88,32 +90,21 @@ export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({ settings }) 
       <motion.div
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-2xl mx-auto mb-4 px-1"
+        className={`w-full ${maxWidthClass} mx-auto`}
       >
-        <div
-          className="backdrop-blur-xl rounded-2xl px-3.5 py-2.5 border shadow-sm flex items-center justify-between gap-3"
-          style={{
-            backgroundColor: theme.cardBg,
-            borderColor: theme.primaryBorder,
-            color: theme.text,
-          }}
-        >
+        <div className="bg-white/95 backdrop-blur-md rounded-2xl px-3 py-2.5 border border-[#0C261A]/10 shadow-md flex items-center justify-between gap-2.5 text-[#0C261A]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-              style={{
-                backgroundColor: theme.primaryTint12,
-                color: theme.primary,
-              }}
-            >
-              <Smartphone size={18} />
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 bg-[#0B3B24]/10 text-[#0B3B24]">
+              <Smartphone size={17} />
             </div>
             <div className="min-w-0">
-              <p className="text-xs font-bold leading-snug truncate" style={{ color: theme.text }}>
-                Instale o app {brandName} no seu celular
+              <p className="text-xs font-bold leading-snug truncate text-[#0C261A]">
+                <span className="sm:hidden">Instale o app</span>
+                <span className="hidden sm:inline">Instale o app {brandName} no seu celular</span>
               </p>
-              <p className="text-[11px] leading-tight truncate" style={{ color: theme.textMuted }}>
-                Acesso em um toque direto da sua tela inicial.
+              <p className="text-[11px] leading-tight truncate text-[#4B6357]">
+                <span className="sm:hidden">Acesso em 1 toque</span>
+                <span className="hidden sm:inline">Acesso em um toque direto da sua tela inicial.</span>
               </p>
             </div>
           </div>
@@ -122,24 +113,16 @@ export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({ settings }) 
             <button
               type="button"
               onClick={handleInstallAction}
-              className="px-3 py-1.5 rounded-xl text-[11px] font-bold uppercase tracking-wider shadow-xs transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
-              style={{
-                backgroundColor: theme.buttonBg,
-                color: theme.buttonContrast,
-              }}
+              className="px-2.5 sm:px-3 py-1.5 rounded-xl text-[10px] sm:text-[11px] font-bold uppercase tracking-wider shadow-xs transition-all active:scale-95 cursor-pointer flex items-center gap-1.5 whitespace-nowrap bg-[#0B3B24] text-white hover:bg-[#115535]"
             >
-              <Download size={13} />
+              <Download size={13} className="shrink-0" />
               <span>{deferredPrompt ? 'Instalar' : 'Como Instalar'}</span>
             </button>
             <button
               type="button"
               onClick={handleDismiss}
               aria-label="Fechar"
-              className="w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer"
-              style={{
-                backgroundColor: theme.primaryTint08,
-                color: theme.textMuted,
-              }}
+              className="w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer bg-[#F4F7F5] text-[#4B6357] hover:bg-[#E7EFEA] shrink-0"
             >
               <X size={14} />
             </button>
@@ -155,28 +138,20 @@ export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({ settings }) 
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowInstructions(false)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-md"
+              className="absolute inset-0 bg-[#06180E]/65 backdrop-blur-sm"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.94, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 12 }}
-              className="relative w-full max-w-md rounded-3xl border shadow-2xl p-6 space-y-5"
-              style={{
-                backgroundColor: theme.modalBg,
-                borderColor: theme.primaryBorder,
-                color: theme.text,
-              }}
+              className="relative w-full max-w-md rounded-3xl border border-[#0C261A]/12 bg-white text-[#0C261A] shadow-2xl p-6 space-y-5"
             >
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <div
-                    className="w-10 h-10 rounded-2xl flex items-center justify-center"
-                    style={{ backgroundColor: theme.primaryTint12, color: theme.primary }}
-                  >
+                  <div className="w-10 h-10 rounded-2xl flex items-center justify-center bg-[#0B3B24]/10 text-[#0B3B24]">
                     <Smartphone size={20} />
                   </div>
-                  <h3 className="text-lg font-serif font-bold" style={{ color: theme.text }}>
+                  <h3 className="text-lg font-serif font-bold text-[#0C261A]">
                     Adicionar à Tela Inicial
                   </h3>
                 </div>
@@ -184,46 +159,33 @@ export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({ settings }) 
                   type="button"
                   onClick={() => setShowInstructions(false)}
                   aria-label="Fechar"
-                  className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
-                  style={{ backgroundColor: theme.primaryTint08, color: theme.textMuted }}
+                  className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer bg-[#F4F7F5] text-[#4B6357] hover:bg-[#E7EFEA]"
                 >
                   <X size={16} />
                 </button>
               </div>
 
               <div className="space-y-3">
-                <div
-                  className="p-4 rounded-2xl border space-y-2"
-                  style={{ backgroundColor: theme.cardBgSolid, borderColor: theme.primaryBorder }}
-                >
-                  <div
-                    className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5"
-                    style={{ color: theme.primary }}
-                  >
+                <div className="p-4 rounded-2xl border border-[#0C261A]/10 bg-[#F7FAF8] space-y-2">
+                  <div className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 text-[#15803D]">
                     <Share size={14} />
                     <span>iPhone / Safari</span>
                   </div>
-                  <ol className="text-xs space-y-1.5 list-decimal list-inside" style={{ color: theme.textMuted }}>
+                  <ol className="text-xs space-y-1.5 list-decimal list-inside text-[#435D50]">
                     <li>Toque no ícone Compartilhar na barra inferior do Safari.</li>
                     <li className="flex items-start gap-1.5">
-                      <PlusSquare size={13} className="shrink-0 mt-0.5" style={{ color: theme.primary }} />
+                      <PlusSquare size={13} className="shrink-0 mt-0.5 text-[#15803D]" />
                       <span>Role para baixo e toque em &quot;Adicionar à Tela de Início&quot;.</span>
                     </li>
                   </ol>
                 </div>
 
-                <div
-                  className="p-4 rounded-2xl border space-y-2"
-                  style={{ backgroundColor: theme.cardBgSolid, borderColor: theme.primaryBorder }}
-                >
-                  <div
-                    className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5"
-                    style={{ color: theme.primary }}
-                  >
+                <div className="p-4 rounded-2xl border border-[#0C261A]/10 bg-[#F7FAF8] space-y-2">
+                  <div className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 text-[#15803D]">
                     <MoreVertical size={14} />
                     <span>Android / Chrome</span>
                   </div>
-                  <ol className="text-xs space-y-1.5 list-decimal list-inside" style={{ color: theme.textMuted }}>
+                  <ol className="text-xs space-y-1.5 list-decimal list-inside text-[#435D50]">
                     <li>Toque no menu (⋮) no canto superior direito.</li>
                     <li>Toque em &quot;Instalar aplicativo&quot; ou &quot;Adicionar à tela inicial&quot;.</li>
                   </ol>
@@ -233,11 +195,7 @@ export const PwaInstallBanner: React.FC<PwaInstallBannerProps> = ({ settings }) 
               <button
                 type="button"
                 onClick={() => setShowInstructions(false)}
-                className="w-full py-3.5 rounded-2xl font-bold text-sm uppercase tracking-wider shadow-md cursor-pointer active:scale-[0.99] transition-all"
-                style={{
-                  backgroundColor: theme.buttonBg,
-                  color: theme.buttonContrast,
-                }}
+                className="w-full py-3.5 rounded-2xl font-bold text-sm uppercase tracking-wider shadow-md cursor-pointer active:scale-[0.99] transition-all bg-[#0B3B24] text-white hover:bg-[#115535]"
               >
                 Entendi
               </button>

@@ -173,11 +173,18 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
   const floatLeftY = useTransform(manifestoProgress, [0, 1], [26, -26]);
   const floatRightY = useTransform(manifestoProgress, [0, 1], [-22, 24]);
 
-  // Trigger rising-from-bottom animation whenever the footer wordmark enters the viewport
-  const footerWordmarkRef = useRef<HTMLDivElement>(null);
+  // Trigger rising-from-bottom animation & subtle scroll wave whenever the footer enters the viewport
+  const footerRef = useRef<HTMLElement>(null);
   const [footerLogoInView, setFooterLogoInView] = useState(false);
+  const [hoveredWaveCharIdx, setHoveredWaveCharIdx] = useState<number | null>(null);
+  const { scrollYProgress: footerScrollProgress } = useScroll({
+    target: footerRef,
+    offset: ['start end', 'end end'],
+  });
+  const footerWordmarkX = useTransform(footerScrollProgress, [0, 1], [-16, 16]);
+
   useEffect(() => {
-    const el = footerWordmarkRef.current;
+    const el = footerRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
       setFooterLogoInView(true);
       return;
@@ -186,27 +193,24 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
       ([entry]) => {
         setFooterLogoInView(entry.isIntersecting);
       },
-      { threshold: 0.12 }
+      { threshold: 0.14 }
     );
     obs.observe(el);
     return () => obs.disconnect();
   }, []);
 
-  // Split brand name so the animated logo tile cleanly replaces ONLY the second "A" of "DAMAS"
-  // while keeping "DAM[logo]S" fused as one unbreakable word on every screen width
-  const footerBrandWordmarkParts = useMemo(() => {
+  // Split full brand name into words & globally indexed letters so the wave ripples smoothly across "DAMAS EM MOVIMENTO"
+  const footerWordmarkWords = useMemo(() => {
     const raw = (settings.brandName || 'Damas em movimento').trim();
-    const match = /damas/i.exec(raw);
-    if (!match) {
-      return { before: raw, suffixLetter: '', rest: '', hasSlot: false };
-    }
-    const secondAIndex = match.index + 3; // D(0) A(1) M(2) A(3) S(4)
-    return {
-      before: raw.slice(0, secondAIndex),
-      suffixLetter: raw.slice(secondAIndex + 1, secondAIndex + 2),
-      rest: raw.slice(secondAIndex + 2).trim(),
-      hasSlot: true,
-    };
+    let globalIdx = 0;
+    return raw.split(/\s+/).map((word) => {
+      const chars = Array.from(word).map((char) => ({
+        char,
+        idx: globalIdx++,
+      }));
+      globalIdx++; // space rhythm pause between words
+      return { word, chars };
+    });
   }, [settings.brandName]);
 
   // Optional ambient audio player (activates only if configured in Admin)
@@ -762,6 +766,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                         loading="lazy"
+                        decoding="async"
                       />
                     </div>
                   </motion.button>
@@ -796,6 +801,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                           loading="lazy"
+                          decoding="async"
                         />
                       </div>
                     )}
@@ -1046,11 +1052,11 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
         </div>
       </section>
 
-      {/* ==================== FAIXA 5 (CLARA SUAVIZADA): ANÚNCIOS MÉDIOS + BLOG EDITORIAL (SEM NUMERAÇÃO) + ANÚNCIOS PEQUENOS ==================== */}
-      <section className="relative z-10 w-full py-20 sm:py-24" style={lightBandStyle}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-16">
+      {/* ==================== FAIXA 5A (CLARA SUAVIZADA): ANÚNCIOS MÉDIOS ==================== */}
+      <section className="relative z-10 w-full py-16 sm:py-20" style={lightBandStyle}>
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
           {/* Anúncios Médios (2 por linha) */}
-          <div id="anuncios-medios" className="space-y-4 scroll-mt-8">
+          <div id="anuncios-medios" className="space-y-5 scroll-mt-8">
             <p className="text-xs font-bold uppercase tracking-[0.2em] flex items-center gap-2 text-[#15803D]">
               <Megaphone size={14} />
               <span>Parceiro / Anunciante</span>
@@ -1074,6 +1080,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                         loading="lazy"
+                        decoding="async"
                       />
                     </div>
                   )}
@@ -1165,31 +1172,38 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
               ))}
             </div>
           </div>
+        </div>
+      </section>
 
-          {/* ==================== BLOG: ENTREVISTAS & MATÉRIAS (LIMPO, SEM NUMERAÇÃO NA CAPA) ==================== */}
-          {articles.length > 0 && (
-            <div id="materias" className="space-y-8 scroll-mt-8">
-              <motion.div {...revealUp(0)} className="space-y-2">
-                <p className="text-xs font-bold uppercase tracking-[0.22em] flex items-center gap-2 text-[#15803D]">
-                  <Newspaper size={14} />
-                  <span>Conteúdo Editorial & Histórias</span>
-                </p>
-                <h2
-                  className="text-3xl sm:text-4xl font-serif font-bold leading-tight text-[#0C261A]"
-                  style={{ color: '#0C261A' }}
+      {/* ==================== FAIXA 5B (VERDE PROFUNDO): ENTREVISTAS & MATÉRIAS ==================== */}
+      {articles.length > 0 && (
+        <section
+          id="materias"
+          className="relative z-10 w-full py-20 sm:py-24 scroll-mt-8"
+          style={deepGreenBandStyle}
+        >
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
+            <motion.div {...revealUp(0)} className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-[0.22em] flex items-center gap-2 text-[#4ADE80]">
+                <Newspaper size={14} />
+                <span>Conteúdo Editorial & Histórias</span>
+              </p>
+              <h2
+                className="text-3xl sm:text-4xl font-serif font-bold leading-tight text-white"
+                style={{ color: '#FFFFFF' }}
+              >
+                Entrevistas & Matérias
+              </h2>
+            </motion.div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {sortedArticles.map((art, idx) => (
+                <motion.article
+                  key={art.id}
+                  {...revealUp(idx * 0.07)}
+                  onClick={() => setReadingArticle(art)}
+                  className="group rounded-[1.75rem] bg-white border border-white/15 overflow-hidden shadow-lg hover:shadow-2xl transition-all duration-300 hover:-translate-y-1.5 flex flex-col cursor-pointer"
                 >
-                  Entrevistas & Matérias
-                </h2>
-              </motion.div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {sortedArticles.map((art, idx) => (
-                  <motion.article
-                    key={art.id}
-                    {...revealUp(idx * 0.07)}
-                    onClick={() => setReadingArticle(art)}
-                    className="group rounded-[1.75rem] bg-white border border-[#0C261A]/10 overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 hover:-translate-y-1.5 flex flex-col cursor-pointer"
-                  >
                     {art.coverImage && (
                       <div className="h-52 w-full overflow-hidden bg-stone-100">
                         <img
@@ -1198,6 +1212,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                           loading="lazy"
+                          decoding="async"
                         />
                       </div>
                     )}
@@ -1233,14 +1248,25 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                         <span>Ler matéria completa</span>
                       </button>
                     </div>
-                  </motion.article>
-                ))}
-              </div>
+                </motion.article>
+              ))}
             </div>
-          )}
+          </div>
+        </section>
+      )}
 
+      {/* ==================== FAIXA 5C (CLARA SUAVIZADA OU SÁLVIA SE NÃO HOUVER MATÉRIAS): ANÚNCIOS PEQUENOS ==================== */}
+      <section
+        className={`relative z-10 w-full py-16 sm:py-20 ${articles.length === 0 ? 'border-y border-[#0B3B24]/12' : ''}`}
+        style={
+          articles.length === 0
+            ? { backgroundColor: '#E5EFE9', color: '#0C261A' }
+            : lightBandStyle
+        }
+      >
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
           {/* Anúncios Pequenos (3 por linha) */}
-          <div id="anuncios-pequenos" className="space-y-4 scroll-mt-8">
+          <div id="anuncios-pequenos" className="space-y-5 scroll-mt-8">
             <p className="text-xs font-bold uppercase tracking-[0.2em] flex items-center gap-2 text-[#15803D]">
               <Megaphone size={14} />
               <span>Parceiro / Anunciante</span>
@@ -1263,6 +1289,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                         loading="lazy"
+                        decoding="async"
                       />
                     </div>
                   )}
@@ -1356,9 +1383,9 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
         </div>
       </section>
 
-      {/* ==================== FAIXA 6 (VERDE PROFUNDO CHAPADO): DEPOIMENTOS + PRÓXIMOS ENCONTROS ==================== */}
+      {/* ==================== FAIXA 6A (VERDE PROFUNDO CHAPADO): DEPOIMENTOS (VOZES DA COMUNIDADE) ==================== */}
       <section className="relative z-10 w-full py-20 sm:py-24" style={deepGreenBandStyle}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-20">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6">
           {/* Depoimentos */}
           <div id="depoimentos" className="space-y-10 scroll-mt-8">
             <motion.div
@@ -1398,6 +1425,8 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                         src={dep.avatar}
                         alt={dep.authorName}
                         referrerPolicy="no-referrer"
+                        loading="lazy"
+                        decoding="async"
                         className="w-11 h-11 rounded-full object-cover border border-[#0C261A]/10 shrink-0"
                       />
                     ) : (
@@ -1418,91 +1447,102 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
               ))}
             </div>
           </div>
-
-          {/* Upcoming Events Teaser — clean header + discreet "+ detalhes" link inside each card */}
-          {activeEvents.length > 0 && (
-            <div id="encontros" className="space-y-8 scroll-mt-8">
-              <motion.div {...revealUp(0)} className="space-y-2">
-                <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#4ADE80]">
-                  Agenda da Comunidade
-                </p>
-                <h2
-                  className="text-3xl sm:text-4xl font-serif font-bold leading-tight text-white"
-                  style={{ color: '#FFFFFF' }}
-                >
-                  Próximos Encontros & Eventos
-                </h2>
-              </motion.div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                {activeEvents.map((ev, idx) => (
-                  <motion.div
-                    key={ev.id}
-                    {...revealUp(idx * 0.08)}
-                    onClick={() => setSelectedEvent(ev)}
-                    className="group rounded-[1.75rem] bg-white overflow-hidden shadow-xl flex flex-col cursor-pointer transition-transform duration-300 hover:-translate-y-1.5"
-                  >
-                    {ev.image && (
-                      <div className="aspect-square max-h-56 w-full overflow-hidden bg-stone-100">
-                        <img
-                          src={ev.image}
-                          alt={ev.title}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                        />
-                      </div>
-                    )}
-                    <div className="p-6 flex-1 flex flex-col justify-between gap-4">
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-bold text-[#15803D] tabular-nums">
-                            {ev.dateBr} {ev.timeBr ? `· ${ev.timeBr}` : ''}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedEvent(ev);
-                            }}
-                            className="text-[11px] font-semibold text-[#4A6356] hover:text-[#15803D] transition-colors cursor-pointer whitespace-nowrap"
-                          >
-                            + detalhes
-                          </button>
-                        </div>
-                        <h3
-                          className="font-serif font-bold text-xl text-[#0C261A] leading-snug"
-                          style={{ color: '#0C261A' }}
-                        >
-                          {ev.title}
-                        </h3>
-                        {ev.location && (
-                          <p className="text-xs flex items-center gap-1.5 text-[#476053]">
-                            <MapPin size={13} className="text-[#15803D] shrink-0" />
-                            <span>{ev.location}</span>
-                          </p>
-                        )}
-                        <p className="text-xs line-clamp-3 leading-relaxed text-[#435D50]">
-                          {ev.description}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setPreRegOpen(true);
-                        }}
-                        className="w-full py-3 rounded-full text-xs font-extrabold uppercase tracking-wider bg-[#25D366] text-[#072616] hover:bg-[#1ebe5d] cursor-pointer transition-colors"
-                      >
-                        Quero Participar da Comunidade
-                      </button>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </section>
+
+      {/* ==================== FAIXA 6B (SÁLVIA EDITORIAL): PRÓXIMOS ENCONTROS & EVENTOS ==================== */}
+      {activeEvents.length > 0 && (
+        <section
+          id="encontros"
+          className="relative z-10 w-full py-20 sm:py-24 border-y border-[#0B3B24]/12 scroll-mt-8"
+          style={{
+            backgroundColor: '#E5EFE9',
+            color: '#0C261A',
+          }}
+        >
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-10">
+            <motion.div {...revealUp(0)} className="space-y-2">
+              <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#15803D]">
+                Agenda da Comunidade
+              </p>
+              <h2
+                className="text-3xl sm:text-4xl font-serif font-bold leading-tight text-[#0C261A]"
+                style={{ color: '#0C261A' }}
+              >
+                Próximos Encontros & Eventos
+              </h2>
+            </motion.div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {activeEvents.map((ev, idx) => (
+                <motion.div
+                  key={ev.id}
+                  {...revealUp(idx * 0.08)}
+                  onClick={() => setSelectedEvent(ev)}
+                  className="group rounded-[1.75rem] bg-white border border-[#0C261A]/10 overflow-hidden shadow-[0_14px_34px_rgba(11,59,36,0.08)] flex flex-col cursor-pointer transition-transform duration-300 hover:-translate-y-1.5"
+                >
+                  {ev.image && (
+                    <div className="aspect-square max-h-56 w-full overflow-hidden bg-stone-100">
+                      <img
+                        src={ev.image}
+                        alt={ev.title}
+                        referrerPolicy="no-referrer"
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                    </div>
+                  )}
+                  <div className="p-6 flex-1 flex flex-col justify-between gap-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-[#15803D] tabular-nums">
+                          {ev.dateBr} {ev.timeBr ? `· ${ev.timeBr}` : ''}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedEvent(ev);
+                          }}
+                          className="text-[11px] font-semibold text-[#4A6356] hover:text-[#15803D] transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          + detalhes
+                        </button>
+                      </div>
+                      <h3
+                        className="font-serif font-bold text-xl text-[#0C261A] leading-snug"
+                        style={{ color: '#0C261A' }}
+                      >
+                        {ev.title}
+                      </h3>
+                      {ev.location && (
+                        <p className="text-xs flex items-center gap-1.5 text-[#476053]">
+                          <MapPin size={13} className="text-[#15803D] shrink-0" />
+                          <span>{ev.location}</span>
+                        </p>
+                      )}
+                      <p className="text-xs line-clamp-3 leading-relaxed text-[#435D50]">
+                        {ev.description}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPreRegOpen(true);
+                      }}
+                      className="w-full py-3 rounded-full text-xs font-extrabold uppercase tracking-wider bg-[#25D366] text-[#072616] hover:bg-[#1ebe5d] cursor-pointer transition-colors"
+                    >
+                      Quero Participar da Comunidade
+                    </button>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* ==================== FAIXA 7 (CLARA SUAVIZADA): IDEALIZADORA (JAQUELINE) + PATI - EASY BYZ CREATOR ==================== */}
       {(showFounder || showPartner) && (
@@ -1529,6 +1569,8 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                         src={founderImage}
                         alt={founderName}
                         referrerPolicy="no-referrer"
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover object-top"
                       />
                     </div>
@@ -1572,7 +1614,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0B3B24] text-white text-xs font-extrabold uppercase tracking-wider hover:bg-[#115535] transition-colors whitespace-nowrap"
                         >
                           <Instagram size={14} />
-                          <span>{formatInstagramHandle(settings.founderInstagram || '')}</span>
+                          <span>Instagram</span>
                         </a>
                       )}
                       {founderWhatsappUrl && (
@@ -1604,6 +1646,8 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                       src={partnerLogo}
                       alt={partnerName}
                       referrerPolicy="no-referrer"
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover object-top"
                     />
                   </div>
@@ -1640,15 +1684,13 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
         </section>
       )}
 
-      {/* ==================== FAIXA 8 (FAQ EDITORIAL) ==================== */}
+      {/* ==================== FAIXA 8 (FAQ EDITORIAL EM SÁLVIA SUAVE PARA SEPARAR DOS BLOCOS CLAROS) ==================== */}
       {showFaq && faqItems.length > 0 && (
         <section
           id="faq"
-          className="relative z-10 w-full py-20 sm:py-24 border-t border-[#0C261A]/8 scroll-mt-8"
+          className="relative z-10 w-full py-20 sm:py-24 border-y border-[#0B3B24]/12 scroll-mt-8"
           style={{
-            backgroundColor: 'rgba(241, 246, 242, 0.82)',
-            backdropFilter: 'blur(1px)',
-            WebkitBackdropFilter: 'blur(1px)',
+            backgroundColor: '#E5EFE9',
             color: '#0C261A',
           }}
         >
@@ -1778,8 +1820,11 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
         </div>
       </section>
 
-      {/* ==================== RODAPÉ EDITORIAL CINÉTICO (INSPIRADO NO MODELO DE REFERÊNCIA) ==================== */}
-      <footer className="relative z-10 w-full bg-[#062214] text-white border-t border-white/10 pt-16 sm:pt-20 pb-10 overflow-hidden">
+      {/* ==================== RODAPÉ EDITORIAL CINÉTICO ==================== */}
+      <footer
+        ref={footerRef}
+        className="relative z-10 w-full bg-[#062214] text-white border-t border-white/10 pt-16 sm:pt-20 pb-10 overflow-hidden"
+      >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-14 sm:space-y-20">
           {/* 3-Column Bold Condensed Editorial Grid */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-12 md:gap-8 items-start">
@@ -1878,8 +1923,8 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                 <p className="max-w-xs">{footerDescription}</p>
               </div>
 
-              {/* Social Links Row */}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              {/* Social Links Row + Animated Damas Square Logo rising from the footer beside WhatsApp */}
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 {footerInstagramUrl && (
                   <a
                     href={footerInstagramUrl}
@@ -1902,6 +1947,24 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                     <span>WhatsApp</span>
                   </a>
                 )}
+                {/* Rounded-square Damas logo rising smoothly from the bottom of the footer right beside WhatsApp */}
+                <span
+                  className={`inline-flex items-center justify-center ml-1 ${
+                    footerLogoInView ? 'damas-logo-rise' : 'opacity-0 translate-y-64'
+                  }`}
+                >
+                  <span
+                    className="damas-logo-float w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#F7F5EE] p-1.5 border-2 border-[#4ADE80]/35 shadow-[0_14px_28px_rgba(0,0,0,0.45)] flex items-center justify-center overflow-hidden"
+                    title={settings.brandName || 'Damas em movimento'}
+                  >
+                    <img
+                      src={settings.logo || '/icon-512.png'}
+                      alt={settings.brandName || 'Damas em movimento'}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover rounded-xl"
+                    />
+                  </span>
+                </span>
                 {footerFacebookUrl && (
                   <a
                     href={footerFacebookUrl}
@@ -2025,54 +2088,60 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
             </div>
           </div>
 
-          {/* Monumental Kinetic Display Wordmark — Animated Logo Tile rising from bottom & floating continuously in the 2nd "A" of "DAMAS" */}
-          <div
-            ref={footerWordmarkRef}
-            className="relative py-6 sm:py-10 flex items-center justify-center overflow-visible"
-          >
-            <p
-              className="font-display-condensed uppercase text-center text-[#F7F5EE] tracking-[-0.015em] leading-[0.9] select-none flex flex-wrap items-center justify-center gap-x-[0.22em]"
-              style={{ fontSize: 'clamp(2.85rem, 9.6vw, 7.6rem)' }}
+          {/* Monumental Kinetic Display Wordmark — normal condensed letters with gentle scroll + mouse wave motion */}
+          <div className="relative py-6 sm:py-10 flex items-center justify-center overflow-visible">
+            <motion.p
+              style={{
+                fontSize: 'clamp(2.85rem, 9.6vw, 7.6rem)',
+                x: prefersReducedMotion ? 0 : footerWordmarkX,
+              }}
+              onMouseLeave={() => setHoveredWaveCharIdx(null)}
+              aria-label={settings.brandName || 'Damas em movimento'}
+              className="font-display-condensed uppercase text-center text-[#F7F5EE] tracking-[-0.015em] leading-[0.95] select-none flex flex-wrap items-center justify-center gap-x-[0.24em] gap-y-[0.08em]"
             >
-              {footerBrandWordmarkParts.hasSlot ? (
-                <>
-                  <span className="inline-flex items-center whitespace-nowrap">
-                    <span>{footerBrandWordmarkParts.before}</span>
-                    <span
-                      className="relative inline-flex items-center justify-center align-middle mx-[0.04em] -mt-[0.04em]"
-                      style={{ width: '0.82em', height: '0.94em' }}
-                    >
-                      <span className="sr-only">A</span>
-                      {/* Outer wrapper: rises up from the bottom of the footer into the slot when scrolled into view */}
+              {footerWordmarkWords.map((wordObj, wIdx) => (
+                <span key={`${wordObj.word}-${wIdx}`} className="inline-flex items-baseline whitespace-nowrap">
+                  {wordObj.chars.map(({ char, idx }) => {
+                    const dist = hoveredWaveCharIdx === null ? 99 : Math.abs(idx - hoveredWaveCharIdx);
+                    const hoverLift =
+                      dist === 0
+                        ? 'translate3d(0, -0.15em, 0) scale(1.06)'
+                        : dist === 1
+                          ? 'translate3d(0, -0.085em, 0) scale(1.025)'
+                          : dist === 2
+                            ? 'translate3d(0, -0.03em, 0)'
+                            : 'translate3d(0, 0, 0)';
+                    const hoverColor =
+                      dist === 0 ? '#4ADE80' : dist === 1 ? '#DCFCE7' : '#F7F5EE';
+
+                    return (
                       <span
-                        aria-hidden="true"
-                        className={`w-full h-full flex items-center justify-center ${
-                          footerLogoInView
-                            ? 'damas-logo-rise'
-                            : 'opacity-0 translate-y-32'
-                        }`}
+                        key={idx}
+                        onMouseEnter={() => setHoveredWaveCharIdx(idx)}
+                        className="inline-block cursor-default"
+                        style={{
+                          transform: prefersReducedMotion ? undefined : hoverLift,
+                          color: hoverColor,
+                          transition:
+                            'transform 280ms cubic-bezier(0.22, 1, 0.36, 1), color 240ms ease',
+                        }}
                       >
-                        {/* Inner tile: continuous smooth floating & swaying motion nonstop */}
-                        <span className="damas-logo-float w-full h-full rounded-[0.16em] bg-[#F7F5EE] border-[0.045em] border-[#062214] shadow-[0_18px_40px_rgba(0,0,0,0.45)] p-[0.08em] flex items-center justify-center overflow-hidden">
-                          <img
-                            src={settings.logo || '/icon-512.png'}
-                            alt=""
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-contain rounded-[0.1em]"
-                          />
+                        <span
+                          className={prefersReducedMotion ? 'inline-block' : 'damas-wave-char'}
+                          style={
+                            prefersReducedMotion
+                              ? undefined
+                              : { animationDelay: `${idx * 0.095}s` }
+                          }
+                        >
+                          {char}
                         </span>
                       </span>
-                    </span>
-                    <span>{footerBrandWordmarkParts.suffixLetter}</span>
-                  </span>
-                  {footerBrandWordmarkParts.rest && (
-                    <span>{footerBrandWordmarkParts.rest}</span>
-                  )}
-                </>
-              ) : (
-                <span>{footerBrandWordmarkParts.before}</span>
-              )}
-            </p>
+                    );
+                  })}
+                </span>
+              ))}
+            </motion.p>
           </div>
 
           {/* Quiet Legal + Easy Byz Creator Logo Attribution Bar */}
@@ -2367,6 +2436,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                             loading="lazy"
+                            decoding="async"
                           />
                         </div>
                         <div className="px-0.5">
@@ -2640,21 +2710,27 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                 </a>
 
                 {(buildInstagramUrl(selectedBrand.instagram) || sanitizeExternalUrl(selectedBrand.website)) && (
-                  <div className="grid grid-cols-2 gap-2">
+                  <div
+                    className={`grid gap-2 ${
+                      buildInstagramUrl(selectedBrand.instagram) && sanitizeExternalUrl(selectedBrand.website)
+                        ? 'grid-cols-2'
+                        : 'grid-cols-1'
+                    }`}
+                  >
                     {buildInstagramUrl(selectedBrand.instagram) && (
                       <a
                         href={buildInstagramUrl(selectedBrand.instagram)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="py-2 px-3.5 rounded-full border text-xs font-bold flex items-center justify-center gap-1.5"
+                        className="py-2 px-3.5 rounded-full border text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
                         style={{
                           borderColor: theme.primaryBorderStrong,
                           color: theme.text,
                           backgroundColor: theme.primaryTint05,
                         }}
                       >
-                        <Instagram size={13} style={{ color: theme.primary }} />
-                        <span className="truncate">{formatInstagramHandle(selectedBrand.instagram)}</span>
+                        <Instagram size={13} className="shrink-0" style={{ color: theme.primary }} />
+                        <span>Instagram</span>
                       </a>
                     )}
                     {sanitizeExternalUrl(selectedBrand.website) && (
@@ -2662,15 +2738,15 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                         href={sanitizeExternalUrl(selectedBrand.website)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="py-2 px-3.5 rounded-full border text-xs font-bold flex items-center justify-center gap-1.5"
+                        className="py-2 px-3.5 rounded-full border text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
                         style={{
                           borderColor: theme.primaryBorderStrong,
                           color: theme.text,
                           backgroundColor: theme.primaryTint05,
                         }}
                       >
-                        <Globe size={13} style={{ color: theme.primary }} />
-                        <span>Site / Link</span>
+                        <Globe size={13} className="shrink-0" style={{ color: theme.primary }} />
+                        <span>Site</span>
                       </a>
                     )}
                   </div>
@@ -2805,10 +2881,19 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
           onClick={() => setSelectedAd(null)}
         >
           <div
-            className="w-full max-w-2xl rounded-3xl overflow-hidden bg-white text-[#0C261A] shadow-2xl border border-[#0C261A]/10 max-h-[90vh] flex flex-col"
+            className="relative w-full max-w-2xl rounded-3xl overflow-hidden bg-white text-[#0C261A] shadow-2xl border border-[#0C261A]/10 max-h-[90vh] flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setSelectedAd(null)}
+              aria-label="Fechar detalhes do anunciante"
+              className="absolute top-3.5 right-3.5 z-20 p-2 rounded-full bg-black/65 hover:bg-black/80 text-white cursor-pointer transition-colors shadow-md"
+            >
+              <X size={18} />
+            </button>
+
+            <div className="flex-1 overflow-y-auto">
               {selectedAd.image ? (
                 <div className="w-full max-h-72 sm:max-h-80 overflow-hidden bg-stone-100">
                   <img
@@ -2819,59 +2904,51 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                   />
                 </div>
               ) : (
-                <div className="h-16 bg-[#0B3B24]" />
+                <div className="h-14 bg-[#0B3B24]" />
+              )}
+
+              <div className="p-6 sm:p-8 space-y-4">
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#15803D]">
+                    Parceiro / Anunciante
+                  </p>
+                  <h3
+                    className="font-serif font-bold text-2xl sm:text-3xl leading-snug text-[#0C261A]"
+                    style={{ color: '#0C261A' }}
+                  >
+                    {selectedAd.advertiserName}
+                  </h3>
+                </div>
+
+                {selectedAd.description && (
+                  <p className="text-sm sm:text-base leading-relaxed whitespace-pre-line text-[#3A5246]">
+                    {selectedAd.description}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="shrink-0 px-6 sm:px-8 py-4 bg-white border-t border-[#0C261A]/10 flex flex-wrap items-center justify-between gap-3">
+              {selectedAd.ctaUrl ? (
+                <a
+                  href={selectedAd.ctaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-7 py-3 rounded-full text-xs font-extrabold uppercase tracking-wider bg-[#0B3B24] text-white hover:bg-[#115535] shadow-md transition-colors"
+                >
+                  <span>{selectedAd.ctaLabel || 'Saiba Mais'}</span>
+                  <ExternalLink size={14} />
+                </a>
+              ) : (
+                <span />
               )}
               <button
                 type="button"
                 onClick={() => setSelectedAd(null)}
-                aria-label="Fechar detalhes do anunciante"
-                className="absolute top-3.5 right-3.5 p-2 rounded-full bg-black/65 hover:bg-black/80 text-white cursor-pointer transition-colors"
+                className="px-5 py-2.5 rounded-full border border-[#0C261A]/20 text-xs font-bold text-[#0C261A] hover:bg-stone-100 cursor-pointer transition-colors"
               >
-                <X size={18} />
+                Fechar
               </button>
-            </div>
-
-            <div className="p-6 sm:p-8 space-y-4 overflow-y-auto">
-              <div className="space-y-1.5">
-                <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#15803D]">
-                  Parceiro / Anunciante
-                </p>
-                <h3
-                  className="font-serif font-bold text-2xl sm:text-3xl leading-snug text-[#0C261A]"
-                  style={{ color: '#0C261A' }}
-                >
-                  {selectedAd.advertiserName}
-                </h3>
-              </div>
-
-              {selectedAd.description && (
-                <p className="text-sm sm:text-base leading-relaxed whitespace-pre-line text-[#3A5246]">
-                  {selectedAd.description}
-                </p>
-              )}
-
-              <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#0C261A]/10">
-                {selectedAd.ctaUrl ? (
-                  <a
-                    href={selectedAd.ctaUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-[#0B3B24] text-white hover:bg-[#115535] shadow-md transition-colors"
-                  >
-                    <span>{selectedAd.ctaLabel || 'Saiba Mais'}</span>
-                    <ExternalLink size={14} />
-                  </a>
-                ) : (
-                  <span />
-                )}
-                <button
-                  type="button"
-                  onClick={() => setSelectedAd(null)}
-                  className="px-5 py-3 rounded-full border border-[#0C261A]/20 text-xs font-bold text-[#0C261A] hover:bg-stone-100 cursor-pointer transition-colors"
-                >
-                  Fechar
-                </button>
-              </div>
             </div>
           </div>
         </div>

@@ -1,4 +1,4 @@
-export type AppRoute = 'vitrine' | 'site' | 'clube' | 'admin' | 'contrato';
+export type AppRoute = 'vitrine' | 'site' | 'clube' | 'admin' | 'contrato' | 'links';
 
 export type MemberStatus = 'ativo' | 'pausado' | 'inadimplente';
 

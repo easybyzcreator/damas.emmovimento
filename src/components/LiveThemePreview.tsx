@@ -31,7 +31,6 @@ import { getBrandTheme, resolveSettingsForRoute } from '../utils/brandTheme';
 import {
   buildInstagramUrl,
   formatDateTimeBR,
-  formatInstagramHandle,
   formatRemaining24h,
   normalizeSearchText,
   sanitizeExternalUrl,
@@ -196,21 +195,34 @@ export const LiveThemePreview: React.FC<LiveThemePreviewProps> = ({
             />
             <div
               className="absolute inset-0 pointer-events-none"
-              style={{
-                backgroundColor: theme.glassOverlay,
-                backgroundImage: theme.overlayVignette,
-                backdropFilter: theme.overlayBlur,
-                WebkitBackdropFilter: theme.overlayBlur,
-              }}
+              style={
+                previewRoute === 'vitrine'
+                  ? {
+                      backgroundColor: 'rgba(205, 213, 208, 0.68)',
+                      backgroundImage:
+                        'linear-gradient(180deg, rgba(10, 22, 16, 0.24) 0%, rgba(10, 22, 16, 0.20) 100%)',
+                      backdropFilter: 'blur(0.5px)',
+                      WebkitBackdropFilter: 'blur(0.5px)',
+                    }
+                  : {
+                      backgroundColor: theme.glassOverlay,
+                      backgroundImage: theme.overlayVignette,
+                      backdropFilter: theme.overlayBlur,
+                      WebkitBackdropFilter: theme.overlayBlur,
+                    }
+              }
             />
           </>
         ) : (
           <div
             className="absolute inset-0 pointer-events-none"
             style={{
-              background: theme.isDark
-                ? `radial-gradient(circle at 18% 12%, ${theme.primaryTint18} 0%, transparent 45%), radial-gradient(circle at 85% 88%, ${theme.primaryTint12} 0%, transparent 45%), #0f0c0a`
-                : `radial-gradient(circle at 18% 12%, ${theme.primaryTint12} 0%, transparent 45%), radial-gradient(circle at 85% 88%, ${theme.primaryTint08} 0%, transparent 45%), #faf7f2`,
+              background:
+                previewRoute === 'vitrine'
+                  ? 'radial-gradient(circle at 18% 12%, rgba(21,128,61,0.06) 0%, transparent 45%), radial-gradient(circle at 85% 88%, rgba(11,59,36,0.05) 0%, transparent 45%), #F4F7F5'
+                  : theme.isDark
+                    ? `radial-gradient(circle at 18% 12%, ${theme.primaryTint18} 0%, transparent 45%), radial-gradient(circle at 85% 88%, ${theme.primaryTint12} 0%, transparent 45%), #0f0c0a`
+                    : `radial-gradient(circle at 18% 12%, ${theme.primaryTint12} 0%, transparent 45%), radial-gradient(circle at 85% 88%, ${theme.primaryTint08} 0%, transparent 45%), #faf7f2`,
             }}
           />
         )}
@@ -534,7 +546,7 @@ export const LiveThemePreview: React.FC<LiveThemePreviewProps> = ({
                                       style={{ borderColor: theme.primaryBorder, color: theme.text }}
                                     >
                                       <Instagram size={11} />
-                                      {formatInstagramHandle(b.instagram)}
+                                      Instagram
                                     </span>
                                   )}
                                   {webUrl && (

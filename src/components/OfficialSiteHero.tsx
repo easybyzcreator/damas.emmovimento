@@ -334,85 +334,139 @@ export const OfficialSiteHero: React.FC<OfficialSiteHeroProps> = ({
           <div className="lg:col-span-5 relative flex flex-col items-center lg:items-end justify-end pt-4 sm:pt-12 lg:pt-8">
             <div className="relative h-[385px] sm:h-auto w-full flex items-start justify-center lg:justify-end -mb-12 sm:-mb-16">
               <div className="relative h-fit w-[328px] sm:w-full sm:max-w-[330px] flex items-start justify-center origin-top scale-[0.70] sm:scale-100">
-              {/* Floating Tag 1 — Top Right (overlaid on phone corner on mobile, elevated on desktop) */}
+              {/* Floating Tag 1 — Top Right (continuous weightless floating + click to Vitrine) */}
               <motion.div
                 style={{ y: tagTopY }}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2, duration: 0.5 }}
-                className="flex absolute -top-5 right-0 sm:-top-12 sm:-right-3 lg:-right-6 z-30 items-center gap-2 sm:gap-3 rounded-2xl bg-white/96 backdrop-blur-md px-2.5 sm:px-3.5 py-1.5 sm:py-2.5 shadow-[0_12px_30px_rgba(0,0,0,0.32)] border border-white/85 max-w-[196px] sm:max-w-none sm:min-w-[232px]"
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: 0.15, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                className="absolute -top-5 right-0 sm:-top-12 sm:-right-3 lg:-right-6 z-30"
               >
-                <div
-                  className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: 'rgba(37, 211, 102, 0.16)', color: '#16a34a' }}
+                <motion.button
+                  type="button"
+                  onClick={() => onNavigate('vitrine')}
+                  animate={{
+                    y: [0, -14, -3, 10, 0],
+                    x: [0, 8, -4, 5, 0],
+                    rotate: [-1.5, 2.2, -0.8, 1.4, -1.5],
+                  }}
+                  transition={{
+                    duration: 3.8,
+                    repeat: Infinity,
+                    ease: 'easeInOut',
+                  }}
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.97 }}
+                  className="group flex items-center gap-2 sm:gap-3 rounded-2xl bg-white/96 backdrop-blur-md px-2.5 sm:px-3.5 py-1.5 sm:py-2.5 shadow-[0_16px_38px_rgba(0,0,0,0.36)] border border-white/90 max-w-[196px] sm:max-w-none sm:min-w-[232px] cursor-pointer hover:shadow-[0_20px_44px_rgba(37,211,102,0.32)] will-change-transform"
                 >
-                  <Store size={14} className="sm:w-[17px] sm:h-[17px]" />
-                </div>
-                <div className="min-w-0 flex-1 text-left">
-                  <div className="flex items-center justify-between gap-1.5">
-                    <p className="text-[11px] sm:text-[12px] font-bold text-stone-900 truncate">
-                      Vitrine de Marcas
-                    </p>
-                    <span className="text-[9px] sm:text-[10px] font-medium text-stone-400 shrink-0">
-                      ativo
-                    </span>
+                  <div
+                    className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+                    style={{ backgroundColor: 'rgba(37, 211, 102, 0.16)', color: '#16a34a' }}
+                  >
+                    <Store size={14} className="sm:w-[17px] sm:h-[17px]" />
                   </div>
-                  <p className="text-[10px] sm:text-[11px] text-stone-600 truncate">
-                    Visibilidade real · clientes
-                  </p>
-                </div>
+                  <div className="min-w-0 flex-1 text-left">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <p className="text-[11px] sm:text-[12px] font-bold text-stone-900 truncate">
+                        Vitrine de Marcas
+                      </p>
+                      <span className="text-[9px] sm:text-[10px] font-semibold text-emerald-700 shrink-0">
+                        ativo
+                      </span>
+                    </div>
+                    <p className="text-[10px] sm:text-[11px] text-stone-600 truncate">
+                      Visibilidade real · clientes
+                    </p>
+                  </div>
+                </motion.button>
               </motion.div>
 
-              {/* Floating Tag 2 — Upper Left (overlaid on phone edge below PWA logo on mobile, side-floating on desktop) */}
+              {/* Floating Tag 2 — Upper Left (opposite weightless floating rhythm + check pop) */}
               <motion.div
                 style={{ y: tagMidY }}
-                initial={{ opacity: 0, x: -16 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.3, duration: 0.5 }}
-                className="flex absolute top-[122px] left-0 sm:top-20 sm:-left-24 lg:-left-32 z-30 items-center gap-2 sm:gap-2.5 rounded-2xl bg-white/96 backdrop-blur-md px-2.5 sm:px-3.5 py-1.5 sm:py-2.5 shadow-[0_12px_30px_rgba(0,0,0,0.30)] border border-white/85 max-w-[202px] sm:max-w-[235px]"
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: 0.25, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                className="absolute top-[122px] left-0 sm:top-20 sm:-left-24 lg:-left-32 z-30"
               >
-                <img
-                  src={pwaLogo}
-                  alt="Logo Damas em movimento"
-                  referrerPolicy="no-referrer"
-                  className="w-7 h-7 sm:w-9 sm:h-9 rounded-full object-cover border border-rose-200 bg-white shrink-0"
-                />
-                <div className="min-w-0 text-left">
-                  <p className="text-[11px] sm:text-[12px] font-bold text-stone-900 truncate">
-                    Indicação confirmada
-                  </p>
-                  <p className="text-[10px] sm:text-[11px] text-stone-600 truncate">
-                    Conexão real entre membras
-                  </p>
-                </div>
-                <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                  <Check size={11} strokeWidth={3} className="sm:w-[13px] sm:h-[13px]" />
-                </div>
+                <motion.button
+                  type="button"
+                  onClick={onOpenPreReg}
+                  animate={{
+                    y: [0, 12, -5, -14, 0],
+                    x: [0, -8, 6, -4, 0],
+                    rotate: [1.7, -2.0, 1.0, -1.4, 1.7],
+                  }}
+                  transition={{
+                    duration: 3.4,
+                    repeat: Infinity,
+                    ease: 'easeInOut',
+                  }}
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.97 }}
+                  className="group flex items-center gap-2 sm:gap-2.5 rounded-2xl bg-white/96 backdrop-blur-md px-2.5 sm:px-3.5 py-1.5 sm:py-2.5 shadow-[0_16px_38px_rgba(0,0,0,0.34)] border border-white/90 max-w-[202px] sm:max-w-[238px] cursor-pointer hover:shadow-[0_20px_44px_rgba(37,211,102,0.32)] will-change-transform"
+                >
+                  <img
+                    src={pwaLogo}
+                    alt="Logo Damas em movimento"
+                    referrerPolicy="no-referrer"
+                    className="w-7 h-7 sm:w-9 sm:h-9 rounded-full object-cover border border-rose-200 bg-white shrink-0 transition-transform duration-200 group-hover:scale-105"
+                  />
+                  <div className="min-w-0 text-left">
+                    <p className="text-[11px] sm:text-[12px] font-bold text-stone-900 truncate">
+                      Indicação confirmada
+                    </p>
+                    <p className="text-[10px] sm:text-[11px] text-stone-600 truncate">
+                      Conexão real entre membras
+                    </p>
+                  </div>
+                  <div className="damas-hero-check-pop w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                    <Check size={11} strokeWidth={3} className="sm:w-[13px] sm:h-[13px]" />
+                  </div>
+                </motion.button>
               </motion.div>
 
-              {/* Floating Tag 3 — Lower edge overlaid cleanly inside mobile screen width, side-floating on desktop */}
+              {/* Floating Tag 3 — Lower Left (distinct weightless floating trajectory + click to Encontros) */}
               <motion.div
                 style={{ y: tagBotY }}
-                initial={{ opacity: 0, x: -12 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.4, duration: 0.5 }}
-                className="flex absolute bottom-14 right-0 sm:right-auto sm:bottom-20 sm:-left-20 lg:-left-28 z-30 items-center gap-2 sm:gap-2.5 rounded-2xl bg-white/96 backdrop-blur-md px-2.5 sm:px-3.5 py-1.5 sm:py-2.5 shadow-[0_12px_30px_rgba(0,0,0,0.32)] border border-white/85 max-w-[228px] sm:max-w-none"
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ delay: 0.35, duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+                className="absolute bottom-14 right-0 sm:right-auto sm:bottom-20 sm:-left-20 lg:-left-28 z-30"
               >
-                <div
-                  className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: '#25D366', color: '#ffffff' }}
+                <motion.button
+                  type="button"
+                  onClick={() => scrollToSection('encontros')}
+                  animate={{
+                    y: [0, -12, 11, -4, 0],
+                    x: [0, -7, 8, -3, 0],
+                    rotate: [-1.4, 1.9, -1.7, 0.8, -1.4],
+                  }}
+                  transition={{
+                    duration: 4.2,
+                    repeat: Infinity,
+                    ease: 'easeInOut',
+                  }}
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.97 }}
+                  className="group flex items-center gap-2 sm:gap-2.5 rounded-2xl bg-white/96 backdrop-blur-md px-2.5 sm:px-3.5 py-1.5 sm:py-2.5 shadow-[0_16px_38px_rgba(0,0,0,0.36)] border border-white/90 max-w-[228px] sm:max-w-none cursor-pointer hover:shadow-[0_20px_44px_rgba(37,211,102,0.32)] will-change-transform"
                 >
-                  <Calendar size={14} className="sm:w-4 sm:h-4" />
-                </div>
-                <div className="min-w-0 text-left">
-                  <p className="text-[11px] sm:text-[12px] font-bold text-stone-900 truncate sm:whitespace-nowrap">
-                    Encontros Presenciais
-                  </p>
-                  <p className="text-[10px] sm:text-[11px] text-stone-600 flex items-center gap-1 truncate sm:whitespace-nowrap">
-                    <MapPin size={10} className="text-stone-500 shrink-0" />
-                    <span className="truncate">Cabreúva · Café de Negócios</span>
-                  </p>
-                </div>
+                  <div
+                    className="w-7 h-7 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
+                    style={{ backgroundColor: '#25D366', color: '#ffffff' }}
+                  >
+                    <Calendar size={14} className="sm:w-4 sm:h-4" />
+                  </div>
+                  <div className="min-w-0 text-left">
+                    <p className="text-[11px] sm:text-[12px] font-bold text-stone-900 truncate sm:whitespace-nowrap">
+                      Encontros Presenciais
+                    </p>
+                    <p className="text-[10px] sm:text-[11px] text-stone-600 flex items-center gap-1 truncate sm:whitespace-nowrap">
+                      <MapPin size={10} className="text-stone-500 shrink-0" />
+                      <span className="truncate">Cabreúva · Café de Negócios</span>
+                    </p>
+                  </div>
+                </motion.button>
               </motion.div>
 
               {/* COMPLETE Phone Mockup (full 4 rounded corners + bottom home bar, extending over lower edge) */}

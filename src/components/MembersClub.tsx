@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Lock,
-  Sparkles,
   Search,
   Calendar,
   Store,
@@ -40,7 +39,6 @@ import {
   MemberSessionInfo,
   ServiceMode,
 } from '../types';
-import { getBrandTheme } from '../utils/brandTheme';
 import { api, ApiError, getMemberToken, setMemberToken } from '../services/apiClient';
 import { compressToSquareWebP1080 } from '../utils/imageCompressor';
 import {
@@ -48,11 +46,11 @@ import {
   maskPhoneBR,
   buildWhatsAppUrl,
   formatDateTimeBR,
-  formatInstagramHandle,
   formatRemaining24h,
   normalizeSearchText,
   sanitizeExternalUrl,
 } from '../utils/brDate';
+import { getBrandTheme } from '../utils/brandTheme';
 import { PreRegisterModal } from './PreRegisterModal';
 import { exportClubContactsExcel } from '../utils/excelExport';
 import { WhatsAppGroupNotifyModal } from './WhatsAppGroupNotifyModal';
@@ -103,58 +101,68 @@ const DailyPostCard: React.FC<{
 
   return (
     <article
-      className="rounded-3xl border backdrop-blur-xl overflow-hidden shadow-md flex flex-col"
-      style={{ backgroundColor: theme.cardBg, borderColor: isOwn ? theme.primary : theme.cardBorder }}
+      className="rounded-3xl border overflow-hidden shadow-lg flex flex-col"
+      style={{
+        backgroundColor: theme.isDark ? '#1E2521' : '#FFFFFF',
+        borderColor: isOwn ? '#25D366' : theme.isDark ? 'rgba(255,255,255,0.14)' : 'rgba(11,59,36,0.2)',
+      }}
     >
-      {/* Header */}
-      <div className="p-4 flex items-center justify-between gap-3">
+      {/* Header — stacked cleanly on mobile so brand name is never crushed */}
+      <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <img
             src={post.avatar || '/icon-192.png'}
             alt={post.brandName}
-            className="w-11 h-11 rounded-full object-cover border shrink-0"
-            style={{ borderColor: theme.primary }}
+            loading="lazy"
+            decoding="async"
+            className="w-12 h-12 rounded-full object-cover border-2 shrink-0 bg-white"
+            style={{ borderColor: '#25D366' }}
           />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <h3 className="font-serif font-bold text-base truncate" style={{ color: theme.text }}>
-                {post.brandName}
-              </h3>
-              {isOwn && (
-                <span
-                  className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase"
-                  style={{ backgroundColor: theme.primaryTint18, color: theme.primary }}
-                >
-                  Seu post
-                </span>
-              )}
-            </div>
-            <p className="text-xs truncate" style={{ color: theme.textMuted }}>
+          <div className="min-w-0 flex-1">
+            <h3
+              className="font-serif font-bold text-base sm:text-lg leading-snug line-clamp-1"
+              style={{ color: theme.isDark ? '#FFFFFF' : '#0C261A' }}
+            >
+              {post.brandName}
+            </h3>
+            <p
+              className="text-xs sm:text-[13px] leading-snug truncate mt-0.5"
+              style={{ color: theme.isDark ? '#C7D6CE' : '#435D50' }}
+            >
               {post.ownerName} · {post.categoryName || 'Comunidade'}
             </p>
           </div>
         </div>
 
-        <span
-          className="px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 shrink-0 border"
-          style={{
-            backgroundColor: theme.primaryTint08,
-            borderColor: theme.primaryBorder,
-            color: theme.textMuted,
-          }}
-          title={`Publicado em ${formatDateTimeBR(post.createdAt)} (horário de Brasília)`}
-        >
-          <Clock size={11} style={{ color: theme.primary }} />
-          {formatRemaining24h(post.expiresAt)}
-        </span>
+        <div className="flex items-center flex-wrap gap-2 sm:shrink-0 pl-[60px] sm:pl-0">
+          {isOwn && (
+            <span className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase tracking-wider bg-[#25D366]/20 text-[#4ADE80] border border-[#25D366]/40">
+              Seu post
+            </span>
+          )}
+          <span
+            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 shrink-0 border"
+            style={{
+              backgroundColor: theme.isDark ? 'rgba(255,255,255,0.06)' : '#F4F8F5',
+              borderColor: theme.isDark ? 'rgba(255,255,255,0.14)' : 'rgba(11,59,36,0.16)',
+              color: theme.isDark ? '#D5E3DC' : '#3E594C',
+            }}
+            title={`Publicado em ${formatDateTimeBR(post.createdAt)} (horário de Brasília)`}
+          >
+            <Clock size={12} className="text-[#4ADE80] shrink-0" />
+            <span>{formatRemaining24h(post.expiresAt)}</span>
+          </span>
+        </div>
       </div>
 
       {/* Interactive Photo Carousel (up to 5 photos 1080x1080 WebP) */}
       {images.length > 0 && (
-        <div className="relative aspect-square w-full bg-black/25 overflow-hidden select-none">
+        <div className="relative aspect-square w-full bg-black/20 overflow-hidden select-none">
           <img
             src={images[safeIdx]}
             alt={`${post.brandName} - foto ${safeIdx + 1}`}
+            loading="lazy"
+            decoding="async"
             className="w-full h-full object-cover"
           />
 
@@ -164,7 +172,7 @@ const DailyPostCard: React.FC<{
                 type="button"
                 aria-label="Foto anterior"
                 onClick={() => setSlideIdx((prev) => (prev === 0 ? images.length - 1 : prev - 1))}
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/55 text-white flex items-center justify-center backdrop-blur-sm cursor-pointer active:scale-95"
+                className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 text-white flex items-center justify-center backdrop-blur-sm cursor-pointer active:scale-95"
               >
                 <ChevronLeft size={18} />
               </button>
@@ -172,16 +180,16 @@ const DailyPostCard: React.FC<{
                 type="button"
                 aria-label="Próxima foto"
                 onClick={() => setSlideIdx((prev) => (prev === images.length - 1 ? 0 : prev + 1))}
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/55 text-white flex items-center justify-center backdrop-blur-sm cursor-pointer active:scale-95"
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 text-white flex items-center justify-center backdrop-blur-sm cursor-pointer active:scale-95"
               >
                 <ChevronRight size={18} />
               </button>
 
-              <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/60 text-white text-[11px] font-bold backdrop-blur-sm">
+              <div className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/65 text-white text-[11px] font-bold backdrop-blur-sm">
                 {safeIdx + 1} / {images.length}
               </div>
 
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/45 backdrop-blur-sm">
+              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/50 backdrop-blur-sm">
                 {images.map((_, i) => (
                   <button
                     key={i}
@@ -202,34 +210,40 @@ const DailyPostCard: React.FC<{
       )}
 
       {/* Text & WhatsApp CTA */}
-      <div className="p-4 space-y-3.5 flex-1 flex flex-col justify-between">
+      <div className="p-4 sm:p-5 space-y-4 flex-1 flex flex-col justify-between">
         {post.text && (
-          <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: theme.text }}>
+          <p
+            className="text-sm sm:text-[15px] leading-relaxed whitespace-pre-line break-words"
+            style={{ color: theme.isDark ? '#F1F5F2' : '#0C261A' }}
+          >
             {post.text}
           </p>
         )}
 
         <div
-          className="pt-3 border-t flex flex-wrap items-center justify-between gap-2"
-          style={{ borderColor: theme.primaryBorder }}
+          className="pt-3.5 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          style={{ borderColor: theme.isDark ? 'rgba(255,255,255,0.12)' : 'rgba(11,59,36,0.12)' }}
         >
-          <span className="text-[11px]" style={{ color: theme.textMuted }}>
+          <span
+            className="text-xs"
+            style={{ color: theme.isDark ? '#A9BEB3' : '#5B7367' }}
+          >
             {formatDateTimeBR(post.updatedAt || post.createdAt)}
           </span>
-          <div className="flex flex-wrap items-center gap-2 ml-auto">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:ml-auto w-full sm:w-auto">
             {actionLinkUrl && (
               <a
                 href={actionLinkUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-3.5 py-2 rounded-xl border text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-transform active:scale-95"
+                className="justify-center px-4 py-2.5 rounded-xl border text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
                 style={{
-                  borderColor: theme.primaryBorderStrong,
-                  backgroundColor: theme.primaryTint08,
-                  color: theme.text,
+                  backgroundColor: theme.isDark ? 'rgba(255,255,255,0.08)' : '#F4F8F5',
+                  borderColor: theme.isDark ? 'rgba(255,255,255,0.22)' : 'rgba(11,59,36,0.25)',
+                  color: theme.isDark ? '#FFFFFF' : '#0C261A',
                 }}
               >
-                <ExternalLink size={13} style={{ color: theme.primary }} />
+                <ExternalLink size={14} className="text-[#4ADE80] shrink-0" />
                 <span>Acessar Link</span>
               </a>
             )}
@@ -237,10 +251,9 @@ const DailyPostCard: React.FC<{
               href={waUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-transform active:scale-95"
-              style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+              className="justify-center px-4 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-md transition-all active:scale-95 bg-[#25D366] hover:bg-[#1ebe5d] text-[#072616]"
             >
-              <MessageCircle size={14} />
+              <MessageCircle size={15} className="shrink-0" />
               <span>Chamar no WhatsApp</span>
             </a>
           </div>
@@ -269,9 +282,10 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
   const [events, setEvents] = useState<CommunityEvent[]>([]);
   const [directoryBrands, setDirectoryBrands] = useState<BrandProfile[]>([]);
 
-  // Feed controls
+  // Feed controls & batch pagination (12 posts / 24 colegas por lote)
   const [sortOrder, setSortOrder] = useState<'recent' | 'random'>('recent');
   const [randomSeed, setRandomSeed] = useState<number>(() => Math.random());
+  const [visiblePostsLimit, setVisiblePostsLimit] = useState(12);
   const [composerOpen, setComposerOpen] = useState(false);
   const [postText, setPostText] = useState('');
   const [postLinkUrl, setPostLinkUrl] = useState('');
@@ -282,6 +296,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
   // Directory search & detail modal
   const [dirSearch, setDirSearch] = useState('');
   const [dirCatId, setDirCatId] = useState('all');
+  const [visibleDirLimit, setVisibleDirLimit] = useState(24);
   const [selectedDirectoryBrand, setSelectedDirectoryBrand] = useState<BrandProfile | null>(null);
 
   // My Brand form
@@ -654,6 +669,25 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
     });
   }, [directoryBrands, categories, dirSearch, dirCatId]);
 
+  // Reset batch limits when sorting or directory filters change
+  useEffect(() => {
+    setVisiblePostsLimit(12);
+  }, [sortOrder, randomSeed]);
+
+  useEffect(() => {
+    setVisibleDirLimit(24);
+  }, [dirSearch, dirCatId]);
+
+  const visibleOrderedPosts = useMemo(
+    () => orderedPosts.slice(0, visiblePostsLimit),
+    [orderedPosts, visiblePostsLimit]
+  );
+
+  const visibleDirectoryBrands = useMemo(
+    () => filteredDirectory.slice(0, visibleDirLimit),
+    [filteredDirectory, visibleDirLimit]
+  );
+
   // --- UNAUTHENTICATED LOGIN GATE ---
   if (!session) {
     return (
@@ -661,8 +695,11 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          className="w-full max-w-md rounded-3xl border backdrop-blur-xl p-7 sm:p-8 shadow-2xl space-y-6"
-          style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
+          className="w-full max-w-md rounded-3xl border backdrop-blur-xl p-5 sm:p-8 shadow-2xl space-y-6"
+          style={{
+            backgroundColor: theme.isDark ? 'rgba(26, 33, 29, 0.96)' : theme.cardBg,
+            borderColor: theme.cardBorder,
+          }}
         >
           <div className="text-center space-y-3">
             <div
@@ -781,46 +818,73 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
   const featuredEvent = events[0] || null;
 
   return (
-    <div className="flex-grow flex flex-col w-full pb-24">
-      {/* Top Club Header */}
+    <div className="flex-grow flex flex-col w-full pb-20">
+      {/* Club Header — scrolls naturally on mobile to keep full viewport readable; sticky on sm+ */}
       <header
-        className="sticky top-0 z-40 w-full backdrop-blur-xl border-b"
-        style={{ backgroundColor: theme.headerBg, borderColor: theme.primaryBorder }}
+        className="relative sm:sticky sm:top-0 z-40 w-full backdrop-blur-xl border-b shadow-md"
+        style={{
+          backgroundColor: theme.isDark ? 'rgba(26, 32, 29, 0.96)' : theme.headerBg,
+          borderColor: theme.primaryBorder,
+        }}
       >
-        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <img
-              src={myBrand?.logo || settings.logo || '/icon-192.png'}
-              alt={session.name}
-              className="w-10 h-10 rounded-full object-cover border shrink-0"
-              style={{ borderColor: theme.primary }}
-            />
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: theme.primary }}>
-                Clube das Membras
-              </p>
-              <h1 className="font-serif font-bold text-base truncate" style={{ color: theme.brandText }}>
-                Olá, {session.name.split(' ')[0]}
-              </h1>
+        <div className="max-w-5xl mx-auto px-4 sm:px-5 pt-4 pb-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5">
+          <div className="flex items-center justify-between gap-3 min-w-0">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <img
+                src={myBrand?.logo || settings.logo || '/icon-192.png'}
+                alt={session.name}
+                className="w-[56px] h-[56px] sm:w-[60px] sm:h-[60px] rounded-full object-cover border-2 shrink-0 bg-white shadow-md"
+                style={{ borderColor: '#25D366' }}
+              />
+              <div className="min-w-0">
+                <p
+                  className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.2em]"
+                  style={{ color: '#4ADE80' }}
+                >
+                  Clube das Membras
+                </p>
+                <h1
+                  className="font-serif font-bold text-xl leading-tight truncate mt-0.5"
+                  style={{ color: theme.isDark ? '#FFFFFF' : theme.brandText }}
+                >
+                  Olá, {session.name.split(' ')[0]}
+                </h1>
+              </div>
             </div>
+
+            {/* Mobile logout button aligned cleanly on the first row */}
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Sair"
+              className="sm:hidden p-2.5 rounded-xl border cursor-pointer shrink-0"
+              style={{
+                borderColor: theme.isDark ? 'rgba(255,255,255,0.22)' : theme.primaryBorder,
+                color: theme.isDark ? '#E2ECE6' : theme.textMuted,
+              }}
+            >
+              <LogOut size={17} />
+            </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex items-center gap-2.5 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setReferralOpen(true)}
-              className="px-3 py-2 rounded-xl text-[11px] font-bold flex items-center gap-1.5 shadow-sm cursor-pointer"
-              style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+              className="justify-center px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shadow-sm cursor-pointer bg-[#25D366] hover:bg-[#1ebe5d] text-[#072616]"
             >
-              <UserPlus size={14} />
-              <span className="hidden sm:inline">Indicar Alguém</span>
-              <span className="sm:hidden">Indicar</span>
+              <UserPlus size={15} className="shrink-0" />
+              <span>Indicar Alguém</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigate('vitrine')}
-              className="px-3 py-2 rounded-xl text-[11px] font-bold border cursor-pointer"
-              style={{ borderColor: theme.primaryBorder, color: theme.text }}
+              className="justify-center px-3.5 py-2.5 rounded-xl text-xs font-bold border cursor-pointer"
+              style={{
+                borderColor: theme.isDark ? 'rgba(255,255,255,0.25)' : theme.primaryBorder,
+                color: theme.isDark ? '#FFFFFF' : theme.text,
+                backgroundColor: theme.isDark ? 'rgba(255,255,255,0.06)' : 'transparent',
+              }}
             >
               Vitrine
             </button>
@@ -828,43 +892,53 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
               type="button"
               onClick={handleLogout}
               title="Sair"
-              className="p-2 rounded-xl border cursor-pointer"
-              style={{ borderColor: theme.primaryBorder, color: theme.textMuted }}
+              className="hidden sm:inline-flex p-2.5 rounded-xl border cursor-pointer shrink-0"
+              style={{
+                borderColor: theme.isDark ? 'rgba(255,255,255,0.22)' : theme.primaryBorder,
+                color: theme.isDark ? '#E2ECE6' : theme.textMuted,
+              }}
             >
-              <LogOut size={15} />
+              <LogOut size={16} />
             </button>
           </div>
         </div>
 
-        {/* Navigation Tabs — full responsive grid on mobile (no horizontal scrolling) */}
-        <div className="max-w-5xl mx-auto px-4 pb-2.5 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+        {/* Navigation Tabs — clean 2x2 grid on mobile with comfortable spacing & readable text */}
+        <div className="max-w-5xl mx-auto px-4 sm:px-5 pb-4 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
           {(
             [
               {
                 id: 'vitrine_dia',
                 label: `Vitrine do Dia (${dailyPosts.length})`,
                 icon: null,
-                variant: 'solid' as const,
+                variant: 'solid',
               },
               {
                 id: 'colegas',
-                label: `Buscar Colegas (${directoryBrands.length})`,
+                label: `Colegas (${directoryBrands.length})`,
+                desktopLabel: `Buscar Colegas (${directoryBrands.length})`,
                 icon: Search,
-                variant: 'outline' as const,
+                variant: 'outline',
               },
               {
                 id: 'eventos',
                 label: `Eventos (${events.length})`,
                 icon: Calendar,
-                variant: 'solid' as const,
+                variant: 'solid',
               },
               {
                 id: 'minha_marca',
                 label: 'Minha Marca',
                 icon: Store,
-                variant: 'outline' as const,
+                variant: 'outline',
               },
-            ] as const
+            ] as Array<{
+              id: ClubTab;
+              label: string;
+              desktopLabel?: string;
+              icon: React.ComponentType<{ size?: number; className?: string; style?: React.CSSProperties }> | null;
+              variant: 'solid' | 'outline';
+            }>
           ).map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -874,20 +948,21 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`w-full sm:w-auto justify-center sm:justify-start px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer border-2 ${
-                  active ? 'ring-2 ring-white/80 shadow-md scale-[1.01]' : 'opacity-90 hover:opacity-100'
+                className={`w-full sm:w-auto min-h-[42px] justify-center sm:justify-start px-3 sm:px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer border ${
+                  active ? 'ring-2 ring-white shadow-md scale-[1.01]' : 'opacity-90 hover:opacity-100'
                 }`}
                 style={
                   isSolid
                     ? {
-                        backgroundColor: theme.buttonBg,
-                        color: theme.buttonContrast,
-                        borderColor: theme.buttonBg,
+                        backgroundColor: '#25D366',
+                        color: '#072616',
+                        borderColor: '#25D366',
                       }
                     : {
-                        backgroundColor: theme.cardBg,
-                        color: theme.brandText,
+                        backgroundColor: theme.isDark ? 'rgba(255,255,255,0.08)' : theme.cardBg,
+                        color: theme.isDark ? '#FFFFFF' : theme.brandText,
                         borderColor: '#25D366',
+                        borderWidth: '1.5px',
                       }
                 }
               >
@@ -895,10 +970,11 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                   <Icon
                     size={14}
                     className="shrink-0"
-                    style={!isSolid ? { color: '#25D366' } : undefined}
+                    style={{ color: isSolid ? '#072616' : '#4ADE80' }}
                   />
                 )}
-                <span className="truncate">{tab.label}</span>
+                <span className="sm:hidden leading-tight">{tab.label}</span>
+                <span className="hidden sm:inline leading-tight">{tab.desktopLabel || tab.label}</span>
               </button>
             );
           })}
@@ -909,128 +985,122 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
         {loadingFeed && (
           <div className="py-12 flex flex-col items-center gap-3">
             <Loader2 size={28} className="animate-spin" style={{ color: theme.primary }} />
-            <p className="text-xs" style={{ color: theme.textMuted }}>
-              Atualizando o Clube...
-            </p>
+            <p className="text-xs" style={{ color: theme.textMuted }}>Atualizando o Clube...</p>
           </div>
         )}
 
         {/* ==================== TAB 1: VITRINE DO DIA (24H) ==================== */}
         {!loadingFeed && activeTab === 'vitrine_dia' && (
           <div className="space-y-6">
-            {/* Event Highlight Banner when an event is active */}
+            {/* Event Highlight Card — White card with dark green border matching Buscar Colegas */}
             {featuredEvent && (
-              <div
-                className="rounded-3xl border backdrop-blur-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md"
-                style={{ backgroundColor: theme.cardBg, borderColor: theme.primary }}
-              >
-                <div className="flex items-start gap-3">
-                  <div
-                    className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: theme.primaryTint18, color: theme.primary }}
-                  >
-                    <Calendar size={20} />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: theme.primary }}>
-                      Próximo Evento · {featuredEvent.dateBr} {featuredEvent.timeBr && `às ${featuredEvent.timeBr}`}
+              <div className="rounded-3xl border-2 border-[#0B3B24] bg-white text-[#0C261A] p-5 sm:p-6 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4 sm:gap-5">
+                <div className="space-y-2">
+                  <div className="inline-flex items-center gap-2 text-[#15803D]">
+                    <Calendar size={16} className="shrink-0" />
+                    <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] sm:tracking-[0.18em] leading-snug">
+                      Próximo Evento · {featuredEvent.dateBr}{' '}
+                      {featuredEvent.timeBr && `às ${featuredEvent.timeBr}`}
                     </span>
-                    <h2 className="font-serif font-bold text-base sm:text-lg" style={{ color: theme.text }}>
-                      {featuredEvent.title}
-                    </h2>
-                    {featuredEvent.location && (
-                      <p className="text-xs mt-0.5" style={{ color: theme.textMuted }}>
-                        {featuredEvent.location}
-                      </p>
-                    )}
                   </div>
+                  <h2
+                    className="font-serif font-bold text-xl sm:text-2xl leading-snug text-[#0C261A]"
+                    style={{ color: '#0C261A' }}
+                  >
+                    {featuredEvent.title}
+                  </h2>
+                  {featuredEvent.location && (
+                    <p className="text-sm leading-relaxed text-[#435D50] flex items-center gap-1.5">
+                      <MapPin size={14} className="text-[#15803D] shrink-0" />
+                      <span>{featuredEvent.location}</span>
+                    </p>
+                  )}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0 w-full sm:w-auto">
                   <button
                     type="button"
                     disabled={togglingEventId === featuredEvent.id}
                     onClick={() => handleToggleEventInterest(featuredEvent.id)}
-                    className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center gap-1.5"
-                    style={{
-                      backgroundColor: featuredEvent.userInterested ? theme.primaryTint18 : theme.buttonBg,
-                      color: featuredEvent.userInterested ? theme.primary : theme.buttonContrast,
-                    }}
+                    className={`w-full sm:w-auto justify-center px-4 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider cursor-pointer flex items-center gap-2 transition-all shadow-sm ${
+                      featuredEvent.userInterested
+                        ? 'bg-[#E3F5EA] text-[#15803D] border border-[#15803D]/35 hover:bg-[#D4EEDF]'
+                        : 'bg-[#0B3B24] hover:bg-[#115535] text-white'
+                    }`}
                   >
-                    <CheckCircle2 size={14} />
+                    <CheckCircle2 size={15} className="shrink-0" />
                     <span>{featuredEvent.userInterested ? 'Interesse Registrado' : 'Quero Participar'}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab('eventos')}
-                    className="px-3 py-2.5 rounded-xl border text-xs font-bold cursor-pointer"
-                    style={{ borderColor: theme.primaryBorder, color: theme.text }}
+                    className="w-full sm:w-auto justify-center px-4 py-2.5 rounded-xl border border-[#0B3B24]/25 bg-[#F5F9F6] hover:bg-[#E7F1EB] text-[#0C261A] text-xs font-bold cursor-pointer transition-colors"
                   >
-                    Detalhes
+                    Ver Detalhes
                   </button>
                 </div>
               </div>
             )}
 
-            {/* My Daily Showcase Action Box */}
-            <div
-              className="rounded-3xl border backdrop-blur-xl p-5 shadow-md space-y-4"
-              style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-serif font-bold text-lg" style={{ color: theme.brandText }}>
+            {/* My Daily Showcase Action Card — White card with dark green border matching Buscar Colegas */}
+            <div className="rounded-3xl border-2 border-[#0B3B24] bg-white text-[#0C261A] p-5 sm:p-6 shadow-md space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#15803D] block">
+                    Vitrine 24 Horas
+                  </span>
+                  <h2
+                    className="font-serif font-bold text-xl sm:text-2xl leading-snug text-[#0C261A]"
+                    style={{ color: '#0C261A' }}
+                  >
                     {myDailyPost ? 'Sua Vitrine do Dia está no ar!' : 'Divulgue seu trabalho hoje'}
                   </h2>
-                  <p className="text-xs mt-0.5" style={{ color: theme.textMuted }}>
+                  <p className="text-sm leading-relaxed text-[#435D50] max-w-xl">
                     {myDailyPost
                       ? `${myDailyPost.images.length}/5 fotos · ${formatRemaining24h(myDailyPost.expiresAt)} (some automaticamente após 24h)`
                       : 'Publique até 5 imagens (1080×1080 otimizadas) + texto em um carrossel exclusivo por 24 horas.'}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0 w-full sm:w-auto">
                   <button
                     type="button"
                     onClick={() => openClubWhatsAppNotify()}
-                    className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-md transition-opacity hover:opacity-95 border-2 border-emerald-300/60"
-                    style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                    className="w-full sm:w-auto justify-center px-4 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-2 cursor-pointer shadow-sm transition-colors bg-[#25D366] hover:bg-[#1ebe5d] text-[#072616]"
                   >
-                    <MessageCircle size={15} />
+                    <MessageCircle size={15} className="shrink-0" />
                     <span>Avisar no Grupo do Whats</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setComposerOpen((v) => !v)}
-                    className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-sm"
-                    style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                    className="w-full sm:w-auto justify-center px-4 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-2 cursor-pointer shadow-sm transition-colors bg-[#0B3B24] hover:bg-[#115535] text-white"
                   >
-                    <ImagePlus size={15} />
+                    <ImagePlus size={15} className="shrink-0" />
                     <span>{composerOpen ? 'Fechar Editor' : myDailyPost ? 'Editar Minha Vitrine' : 'Publicar Agora'}</span>
                   </button>
                 </div>
               </div>
 
               {justPublishedPost && !composerOpen && (
-                <div className="rounded-2xl border-2 border-emerald-400/70 bg-emerald-500/15 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <p className="text-xs font-medium" style={{ color: theme.text }}>
+                <div className="rounded-2xl border border-[#15803D]/30 bg-[#E6F6EC] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="text-xs font-medium text-[#0C261A]">
                     <strong>Novidade publicada!</strong> Avise agora no grupo do WhatsApp para todas verem sua Vitrine do Dia.
                   </p>
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => openClubWhatsAppNotify()}
-                      className="px-3.5 py-2 rounded-xl text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm cursor-pointer"
-                      style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                      className="px-3.5 py-2 rounded-xl text-[11px] font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-sm cursor-pointer bg-[#25D366] hover:bg-[#1ebe5d] text-[#072616]"
                     >
-                      <MessageCircle size={14} />
+                      <MessageCircle size={14} className="shrink-0" />
                       <span>Avisar Agora</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setJustPublishedPost(false)}
                       aria-label="Fechar"
-                      className="p-1.5 rounded-lg cursor-pointer opacity-70 hover:opacity-100"
-                      style={{ color: theme.text }}
+                      className="p-1.5 rounded-lg cursor-pointer text-[#3E594C] hover:bg-[#0C261A]/10"
                     >
                       <X size={14} />
                     </button>
@@ -1045,16 +1115,15 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                     animate={{ opacity: 1, height: 'auto' }}
                     exit={{ opacity: 0, height: 0 }}
                     onSubmit={handlePublishDailyPost}
-                    className="pt-4 border-t space-y-4 overflow-hidden"
-                    style={{ borderColor: theme.primaryBorder }}
+                    className="pt-4 border-t border-[#0C261A]/10 space-y-4 overflow-hidden"
                   >
                     {/* Image Upload Grid (max 5 images 1080x1080 WebP) */}
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
-                        <label className="text-xs font-bold" style={{ color: theme.text }}>
+                        <label className="text-xs font-bold text-[#0C261A]">
                           Imagens da Vitrine do Dia ({postImages.length}/5)
                         </label>
-                        <span className="text-[11px]" style={{ color: theme.textMuted }}>
+                        <span className="text-[11px] text-[#3E594C]">
                           Ajuste automático 1080×1080 WebP leve
                         </span>
                       </div>
@@ -1063,8 +1132,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                         {postImages.map((img, idx) => (
                           <div
                             key={idx}
-                            className="relative aspect-square rounded-2xl overflow-hidden border group"
-                            style={{ borderColor: theme.primaryBorder }}
+                            className="relative aspect-square rounded-2xl overflow-hidden border border-[#0C261A]/15 group bg-white"
                           >
                             <img src={img} alt={`Foto ${idx + 1}`} className="w-full h-full object-cover" />
                             <button
@@ -1082,10 +1150,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                         ))}
 
                         {postImages.length < 5 && (
-                          <label
-                            className="aspect-square rounded-2xl border-2 border-dashed flex flex-col items-center justify-center gap-1 cursor-pointer transition-opacity hover:opacity-80"
-                            style={{ borderColor: theme.primaryBorderStrong, color: theme.primary }}
-                          >
+                          <label className="aspect-square rounded-2xl border-2 border-dashed border-[#15803D]/45 bg-white hover:bg-[#EAF2ED] text-[#0B3B24] flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors">
                             {compressingImgs ? (
                               <Loader2 size={20} className="animate-spin" />
                             ) : (
@@ -1110,7 +1175,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                      <label className="block text-xs font-bold mb-1.5 text-[#0C261A]">
                         Texto da sua divulgação de hoje
                       </label>
                       <textarea
@@ -1119,17 +1184,12 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                         value={postText}
                         onChange={(e) => setPostText(e.target.value)}
                         placeholder="Conte sua promoção do dia, horários disponíveis na agenda, novidades ou condições especiais para o grupo..."
-                        className="w-full px-4 py-3 rounded-2xl border text-sm outline-none resize-none"
-                        style={{
-                          backgroundColor: theme.inputBg,
-                          borderColor: theme.inputBorder,
-                          color: theme.inputText,
-                        }}
+                        className="w-full px-4 py-3 rounded-2xl border border-[#0C261A]/15 bg-white text-[#0C261A] placeholder:text-[#5B7367] text-sm outline-none resize-none focus:border-[#15803D] transition-colors"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                      <label className="block text-xs font-bold mb-1.5 text-[#0C261A]">
                         Link do botão no rodapé do card (opcional — site, cardápio, catálogo ou Instagram)
                       </label>
                       <input
@@ -1138,12 +1198,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                         value={postLinkUrl}
                         onChange={(e) => setPostLinkUrl(e.target.value)}
                         placeholder="Ex: https://seusite.com.br ou cardapio.vercel.app"
-                        className="w-full px-4 py-2.5 rounded-2xl border text-sm outline-none"
-                        style={{
-                          backgroundColor: theme.inputBg,
-                          borderColor: theme.inputBorder,
-                          color: theme.inputText,
-                        }}
+                        className="w-full px-4 py-2.5 rounded-2xl border border-[#0C261A]/15 bg-white text-[#0C261A] placeholder:text-[#5B7367] text-sm outline-none focus:border-[#15803D] transition-colors"
                       />
                     </div>
 
@@ -1153,7 +1208,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                           type="button"
                           disabled={savingPost}
                           onClick={handleDeleteDailyPost}
-                          className="px-4 py-2.5 rounded-xl text-xs font-bold text-red-400 border border-red-400/40 flex items-center gap-1.5 cursor-pointer"
+                          className="px-4 py-2.5 rounded-xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 flex items-center gap-1.5 cursor-pointer transition-colors"
                         >
                           <Trash2 size={14} />
                           <span>Apagar Publicação</span>
@@ -1165,8 +1220,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                       <button
                         type="submit"
                         disabled={savingPost || compressingImgs}
-                        className="px-6 py-3 rounded-2xl text-xs font-bold uppercase tracking-widest shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-60"
-                        style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                        className="px-6 py-3 rounded-2xl text-xs font-extrabold uppercase tracking-widest shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-60 bg-[#0B3B24] hover:bg-[#115535] text-white transition-colors"
                       >
                         {savingPost && <Loader2 size={14} className="animate-spin" />}
                         <span>{myDailyPost ? 'Salvar Alterações' : 'Publicar por 24h'}</span>
@@ -1177,21 +1231,23 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
               </AnimatePresence>
             </div>
 
-            {/* Feed Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-serif font-bold text-xl" style={{ color: theme.brandText }}>
+            {/* Feed Toolbar — high-contrast readable bar on both mobile and desktop */}
+            <div className="rounded-2xl bg-[#F5F9F6] border border-[#0B3B24]/20 px-4 py-3.5 sm:px-5 sm:py-4 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h2
+                className="font-serif font-bold text-lg sm:text-xl text-[#0C261A]"
+                style={{ color: '#0C261A' }}
+              >
                 Vitrine do Dia ({orderedPosts.length})
               </h2>
-              <div className="flex items-center gap-2">
+              <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => setSortOrder('recent')}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer"
-                  style={{
-                    backgroundColor: sortOrder === 'recent' ? theme.buttonBg : theme.cardBg,
-                    color: sortOrder === 'recent' ? theme.buttonContrast : theme.textMuted,
-                    borderColor: sortOrder === 'recent' ? theme.buttonBg : theme.primaryBorder,
-                  }}
+                  className={`justify-center px-3.5 py-2.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                    sortOrder === 'recent'
+                      ? 'bg-[#0B3B24] text-white border-[#0B3B24]'
+                      : 'bg-white text-[#0C261A] border-[#0B3B24]/20 hover:bg-[#EAF2ED]'
+                  }`}
                 >
                   Mais Recentes
                 </button>
@@ -1201,14 +1257,13 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                     setSortOrder('random');
                     setRandomSeed(Math.random());
                   }}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer"
-                  style={{
-                    backgroundColor: sortOrder === 'random' ? theme.buttonBg : theme.cardBg,
-                    color: sortOrder === 'random' ? theme.buttonContrast : theme.textMuted,
-                    borderColor: sortOrder === 'random' ? theme.buttonBg : theme.primaryBorder,
-                  }}
+                  className={`justify-center px-3.5 py-2.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    sortOrder === 'random'
+                      ? 'bg-[#0B3B24] text-white border-[#0B3B24]'
+                      : 'bg-white text-[#0C261A] border-[#0B3B24]/20 hover:bg-[#EAF2ED]'
+                  }`}
                 >
-                  <Shuffle size={13} />
+                  <Shuffle size={13} className="shrink-0" />
                   <span>Embaralhar</span>
                 </button>
               </div>
@@ -1216,34 +1271,48 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
 
             {/* Daily Showcase Cards */}
             {orderedPosts.length === 0 ? (
-              <div
-                className="rounded-3xl border backdrop-blur-xl p-10 text-center space-y-2"
-                style={{ backgroundColor: theme.cardBg, borderColor: theme.primaryBorder }}
-              >
-                <p className="font-serif font-bold text-lg" style={{ color: theme.text }}>
+              <div className="rounded-3xl border border-[#0B3B24]/15 bg-[#F5F9F6] p-8 sm:p-10 text-center space-y-2 shadow-md">
+                <p className="font-serif font-bold text-lg text-[#0C261A]" style={{ color: '#0C261A' }}>
                   Nenhuma divulgação ativa nas últimas 24 horas.
                 </p>
-                <p className="text-xs" style={{ color: theme.textMuted }}>
+                <p className="text-sm text-[#3E594C]">
                   Seja a primeira do dia a compartilhar suas novidades e promoções com o grupo!
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {orderedPosts.map((post) => {
-                  const matchedBrand = directoryBrands.find(
-                    (b) => b.id === post.brandId || b.memberId === post.memberId
-                  );
-                  return (
-                    <DailyPostCard
-                      key={post.id}
-                      post={post}
-                      theme={theme}
-                      isOwn={post.memberId === session.memberId}
-                      brandWebsite={matchedBrand?.website}
-                    />
-                  );
-                })}
-              </div>
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {visibleOrderedPosts.map((post) => {
+                    const matchedBrand = directoryBrands.find(
+                      (b) => b.id === post.brandId || b.memberId === post.memberId
+                    );
+                    return (
+                      <DailyPostCard
+                        key={post.id}
+                        post={post}
+                        theme={theme}
+                        isOwn={post.memberId === session.memberId}
+                        brandWebsite={matchedBrand?.website}
+                      />
+                    );
+                  })}
+                </div>
+
+                {orderedPosts.length > visiblePostsLimit && (
+                  <div className="flex flex-col items-center gap-2 pt-2">
+                    <p className="text-xs font-semibold px-3.5 py-1 rounded-full bg-[#0B3B24]/90 text-white shadow-sm">
+                      Exibindo {visibleOrderedPosts.length} de {orderedPosts.length} publicações de hoje
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setVisiblePostsLimit((prev) => prev + 12)}
+                      className="px-6 py-3 rounded-full text-xs font-extrabold uppercase tracking-wider shadow-md cursor-pointer transition-transform active:scale-95 bg-[#25D366] text-[#072616]"
+                    >
+                      Carregar mais publicações ({orderedPosts.length - visiblePostsLimit} restantes)
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}
@@ -1251,16 +1320,16 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
         {/* ==================== TAB 2: BUSCAR COLEGAS ==================== */}
         {!loadingFeed && activeTab === 'colegas' && (
           <div className="space-y-5">
-            <div
-              className="rounded-3xl border backdrop-blur-xl p-5 space-y-3.5"
-              style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
-            >
+            <div className="rounded-3xl border-2 border-[#0B3B24] bg-white text-[#0C261A] p-4 sm:p-6 shadow-md space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-serif font-bold text-xl" style={{ color: theme.brandText }}>
+                <div className="space-y-1">
+                  <h2
+                    className="font-serif font-bold text-xl sm:text-2xl text-[#0C261A]"
+                    style={{ color: '#0C261A' }}
+                  >
                     Quem está no grupo e o que faz
                   </h2>
-                  <p className="text-xs mt-0.5" style={{ color: theme.textMuted }}>
+                  <p className="text-xs sm:text-sm text-[#435D50] leading-relaxed">
                     Busque por nome, marca, palavra-chave, cidade, produto ou serviço e acesse todos os contatos.
                   </p>
                 </div>
@@ -1268,67 +1337,60 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 <button
                   type="button"
                   onClick={handleExportClubExcel}
-                  className="px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-md cursor-pointer transition-opacity hover:opacity-95 border-2 border-emerald-300/60 shrink-0"
-                  style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors bg-[#25D366] hover:bg-[#1ebe5d] text-[#072616] shrink-0"
                 >
                   <FileSpreadsheet size={16} />
                   <span>Baixar Excel</span>
                 </button>
               </div>
 
-              <div
-                className="flex items-center rounded-2xl border-2 px-3.5 transition-shadow focus-within:shadow-[0_0_0_3px_rgba(37,211,102,0.22)]"
-                style={{ backgroundColor: theme.inputBg, borderColor: '#25D366' }}
-              >
-                <Search size={17} className="shrink-0" style={{ color: '#25D366' }} />
+              <div className="flex items-center rounded-2xl border-2 border-[#0B3B24] bg-[#F7FAF8] px-3.5 transition-shadow focus-within:shadow-[0_0_0_3px_rgba(37,211,102,0.28)]">
+                <Search size={17} className="shrink-0 text-[#15803D]" />
                 <input
                   type="text"
                   value={dirSearch}
                   onChange={(e) => setDirSearch(e.target.value)}
-                  placeholder="Digite nome, marca, palavra-chave ou serviço (ex: marmitas, recrutamento, estética...)"
-                  className="w-full px-3 py-3 text-sm bg-transparent outline-none"
-                  style={{ color: theme.inputText }}
+                  placeholder="Digite nome, marca, palavra-chave ou serviço..."
+                  className="w-full px-3 py-3 text-sm bg-transparent outline-none text-[#0C261A] placeholder:text-[#5B7367]"
                 />
                 {dirSearch && (
                   <button
                     type="button"
                     onClick={() => setDirSearch('')}
                     aria-label="Limpar busca"
-                    className="p-1.5 rounded-full cursor-pointer"
-                    style={{ color: theme.textMuted }}
+                    className="p-1.5 rounded-full cursor-pointer text-[#435D50] hover:bg-[#E7F0EA]"
                   >
                     <X size={15} />
                   </button>
                 )}
               </div>
 
-              {/* Wrapped category filter buttons — zero horizontal scrollbar */}
-              <div className="flex flex-wrap items-center gap-2">
+              {/* Single-row horizontal swipe strip on mobile; clean wrap on desktop */}
+              <div className="flex overflow-x-auto sm:flex-wrap items-center gap-2 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <button
                   type="button"
                   onClick={() => setDirCatId('all')}
-                  className="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-all"
-                  style={{
-                    backgroundColor: dirCatId === 'all' ? theme.buttonBg : 'transparent',
-                    color: dirCatId === 'all' ? theme.buttonContrast : theme.textMuted,
-                    borderColor: dirCatId === 'all' ? theme.buttonBg : theme.primaryBorder,
-                  }}
+                  className={`shrink-0 whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
+                    dirCatId === 'all'
+                      ? 'bg-[#0B3B24] text-white border-[#0B3B24] shadow-xs'
+                      : 'bg-[#F5F9F6] text-[#0C261A] border-[#0B3B24]/25 hover:bg-[#E7F1EB]'
+                  }`}
                 >
                   Todas ({directoryBrands.length})
                 </button>
                 {categories
                   .filter((c) => c.active !== false)
+                  .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'))
                   .map((cat) => (
                     <button
                       key={cat.id}
                       type="button"
                       onClick={() => setDirCatId(cat.id)}
-                      className="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-all"
-                      style={{
-                        backgroundColor: dirCatId === cat.id ? theme.buttonBg : 'transparent',
-                        color: dirCatId === cat.id ? theme.buttonContrast : theme.textMuted,
-                        borderColor: dirCatId === cat.id ? theme.buttonBg : theme.primaryBorder,
-                      }}
+                      className={`shrink-0 whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-all ${
+                        dirCatId === cat.id
+                          ? 'bg-[#0B3B24] text-white border-[#0B3B24] shadow-xs'
+                          : 'bg-[#F5F9F6] text-[#0C261A] border-[#0B3B24]/25 hover:bg-[#E7F1EB]'
+                      }`}
                     >
                       {cat.title}
                     </button>
@@ -1337,14 +1399,11 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
             </div>
 
             {filteredDirectory.length === 0 ? (
-              <div
-                className="rounded-3xl border backdrop-blur-xl p-8 text-center space-y-3"
-                style={{ backgroundColor: theme.cardBg, borderColor: theme.primaryBorder }}
-              >
-                <p className="font-serif font-bold text-lg" style={{ color: theme.text }}>
+              <div className="rounded-3xl border-2 border-[#0B3B24] bg-white p-8 text-center space-y-3 shadow-md">
+                <p className="font-serif font-bold text-lg text-[#0C261A]" style={{ color: '#0C261A' }}>
                   Nenhuma colega encontrada com esse filtro.
                 </p>
-                <p className="text-xs" style={{ color: theme.textMuted }}>
+                <p className="text-sm text-[#435D50]">
                   Tente outra palavra-chave, serviço, cidade ou limpe os filtros para ver todas.
                 </p>
                 {(dirSearch || dirCatId !== 'all') && (
@@ -1354,193 +1413,178 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                       setDirSearch('');
                       setDirCatId('all');
                     }}
-                    className="px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer"
-                    style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                    className="px-5 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider cursor-pointer bg-[#0B3B24] hover:bg-[#115535] text-white"
                   >
                     Limpar Filtros
                   </button>
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {filteredDirectory.map((brand) => {
-                  const waUrl = buildWhatsAppUrl(
-                    brand.whatsapp,
-                    `Oi ${brand.ownerName}! Sou a ${session.name}, do grupo Damas em movimento, e encontrei seu contato no nosso Clube!`
-                  );
-                  const instaUrl = buildInstagramUrl(brand.instagram);
-                  const siteUrl = sanitizeExternalUrl(brand.website);
-                  const hasBothSecondary = Boolean(instaUrl && siteUrl);
-                  const hasDistinctBio =
-                    Boolean(brand.bio?.trim()) &&
-                    brand.bio.trim() !== (brand.servicesSummary || '').trim();
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                  {visibleDirectoryBrands.map((brand) => {
+                    const waUrl = buildWhatsAppUrl(
+                      brand.whatsapp,
+                      `Oi ${brand.ownerName}! Sou a ${session.name}, do grupo Damas em movimento, e encontrei seu contato no nosso Clube!`
+                    );
+                    const instaUrl = buildInstagramUrl(brand.instagram);
+                    const siteUrl = sanitizeExternalUrl(brand.website);
+                    const hasBothSecondary = Boolean(instaUrl && siteUrl);
+                    const hasDistinctBio =
+                      Boolean(brand.bio?.trim()) &&
+                      brand.bio.trim() !== (brand.servicesSummary || '').trim();
 
-                  return (
-                    <article
-                      key={brand.id}
-                      onClick={() => setSelectedDirectoryBrand(brand)}
-                      className="rounded-3xl border backdrop-blur-xl p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-sm hover:shadow-lg transition-all cursor-pointer"
-                      style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
-                    >
-                      <div className="space-y-3">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={brand.logo || '/icon-192.png'}
-                            alt={brand.brandName}
-                            className="w-16 h-16 rounded-2xl object-cover border shrink-0"
-                            style={{ borderColor: theme.primaryBorder }}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <h3
-                              className="font-playfair font-bold tracking-tight text-lg leading-tight truncate"
-                              style={{ color: theme.categoryText }}
-                            >
-                              {brand.brandName}
-                            </h3>
-                            <p className="text-xs font-bold truncate mt-0.5" style={{ color: theme.text }}>
-                              {brand.ownerName}
-                            </p>
-                            <p className="text-[11px] truncate" style={{ color: theme.textMuted }}>
-                              {brand.categoryName || 'Damas em movimento'}
-                            </p>
+                    return (
+                      <article
+                        key={brand.id}
+                        onClick={() => setSelectedDirectoryBrand(brand)}
+                        className="rounded-3xl border-2 border-[#0B3B24] bg-white text-[#0C261A] p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-md hover:shadow-xl transition-all cursor-pointer"
+                      >
+                        <div className="space-y-3">
+                          <div className="flex items-center gap-3.5">
+                            <img
+                              src={brand.logo || '/icon-192.png'}
+                              alt={brand.brandName}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-16 h-16 rounded-2xl object-cover border border-[#0B3B24]/20 bg-white shrink-0 shadow-xs"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <h3
+                                className="font-playfair font-bold tracking-tight text-lg leading-snug line-clamp-2 text-[#0C261A]"
+                                style={{ color: '#0C261A' }}
+                              >
+                                {brand.brandName}
+                              </h3>
+                              <p className="text-xs font-bold truncate mt-0.5 text-[#15803D]">
+                                {brand.ownerName}
+                              </p>
+                              <p className="text-[11px] font-medium truncate text-[#435D50]">
+                                {brand.categoryName || 'Damas em movimento'}
+                              </p>
+                            </div>
                           </div>
-                        </div>
 
-                        {/* City & Service Mode */}
-                        <div className="flex flex-wrap gap-1.5 text-[11px]" style={{ color: theme.textMuted }}>
-                          {brand.city && (
-                            <span
-                              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border"
-                              style={{
-                                borderColor: theme.primaryBorder,
-                                backgroundColor: theme.primaryTint05,
-                              }}
-                            >
-                              <MapPin size={11} style={{ color: theme.primary }} />
-                              {brand.city}
+                          {/* City & Service Mode */}
+                          <div className="flex flex-wrap gap-1.5 text-[11px] text-[#0C261A]">
+                            {brand.city && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[#0B3B24]/20 bg-[#F4F8F5] font-medium">
+                                <MapPin size={11} className="text-[#15803D] shrink-0" />
+                                <span>{brand.city}</span>
+                              </span>
+                            )}
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[#0B3B24]/20 bg-[#F4F8F5] font-medium">
+                              {SERVICE_MODE_LABELS[brand.serviceMode] || 'Presencial e Online'}
                             </span>
-                          )}
-                          <span
-                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border"
-                            style={{
-                              borderColor: theme.primaryBorder,
-                              backgroundColor: theme.primaryTint05,
-                            }}
-                          >
-                            {SERVICE_MODE_LABELS[brand.serviceMode] || 'Presencial e Online'}
-                          </span>
-                        </div>
-
-                        {/* Complete Services Summary & Full Bio */}
-                        <div className="space-y-2 text-xs leading-relaxed">
-                          {brand.servicesSummary && (
-                            <p className="font-medium whitespace-pre-line" style={{ color: theme.text }}>
-                              {brand.servicesSummary}
-                            </p>
-                          )}
-                          {hasDistinctBio && (
-                            <p className="whitespace-pre-line" style={{ color: theme.textMuted }}>
-                              {brand.bio}
-                            </p>
-                          )}
-                          {!brand.servicesSummary && !brand.bio && (
-                            <p style={{ color: theme.textMuted }}>Membra ativa do Damas em movimento.</p>
-                          )}
-                        </div>
-
-                        {/* Clickable Keywords */}
-                        {brand.keywords && brand.keywords.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 pt-0.5">
-                            {brand.keywords.map((kw, idx) => (
-                              <button
-                                key={idx}
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setDirSearch(kw);
-                                }}
-                                title={`Filtrar por "${kw}"`}
-                                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold border cursor-pointer hover:brightness-110 transition-all"
-                                style={{
-                                  borderColor: theme.primaryBorder,
-                                  backgroundColor: theme.primaryTint08,
-                                  color: theme.text,
-                                }}
-                              >
-                                <Tag size={10} style={{ color: theme.primary }} />
-                                <span>{kw}</span>
-                              </button>
-                            ))}
                           </div>
-                        )}
-                      </div>
 
-                      {/* Full Contact Actions (WhatsApp + Instagram + Website + Details) */}
-                      <div className="space-y-2 pt-2 border-t" style={{ borderColor: theme.primaryBorder }}>
-                        <a
-                          href={waUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="w-full py-2.5 px-3 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm"
-                          style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
-                        >
-                          <MessageCircle size={14} />
-                          <span>Falar no WhatsApp</span>
-                        </a>
-
-                        {(instaUrl || siteUrl) && (
-                          <div className={`grid gap-2 ${hasBothSecondary ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                            {instaUrl && (
-                              <a
-                                href={instaUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="py-2 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 min-w-0"
-                                style={{
-                                  borderColor: theme.primaryBorderStrong,
-                                  color: theme.text,
-                                  backgroundColor: theme.primaryTint05,
-                                }}
-                              >
-                                <Instagram size={13} className="shrink-0" style={{ color: theme.primary }} />
-                                <span className="truncate">{formatInstagramHandle(brand.instagram)}</span>
-                              </a>
+                          {/* Complete Services Summary & Full Bio */}
+                          <div className="space-y-2 text-xs sm:text-[13px] leading-relaxed">
+                            {brand.servicesSummary && (
+                              <p className="font-medium whitespace-pre-line text-[#0C261A]">
+                                {brand.servicesSummary}
+                              </p>
                             )}
-                            {siteUrl && (
-                              <a
-                                href={siteUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className="py-2 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5"
-                                style={{
-                                  borderColor: theme.primaryBorderStrong,
-                                  color: theme.text,
-                                  backgroundColor: theme.primaryTint05,
-                                }}
-                              >
-                                <Globe size={13} className="shrink-0" style={{ color: theme.primary }} />
-                                <span>Site / Link</span>
-                              </a>
+                            {hasDistinctBio && (
+                              <p className="whitespace-pre-line line-clamp-4 text-[#435D50]">
+                                {brand.bio}
+                              </p>
+                            )}
+                            {!brand.servicesSummary && !brand.bio && (
+                              <p className="text-[#5B7367]">Membra ativa do Damas em movimento.</p>
                             )}
                           </div>
-                        )}
 
-                        <div className="text-center pt-0.5">
-                          <span
-                            className="text-[10px] font-bold uppercase tracking-wider"
-                            style={{ color: theme.details }}
-                          >
-                            + Ver Ficha Completa
-                          </span>
+                          {/* Clickable Keywords */}
+                          {brand.keywords && brand.keywords.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                              {brand.keywords.map((kw, idx) => (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setDirSearch(kw);
+                                  }}
+                                  title={`Filtrar por "${kw}"`}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border border-[#15803D]/30 bg-[#ECFDF3] text-[#0B3B24] hover:bg-[#DCFCE7] cursor-pointer transition-colors"
+                                >
+                                  <Tag size={10} className="text-[#15803D] shrink-0" />
+                                  <span>{kw}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+
+                        {/* Full Contact Actions (WhatsApp + Instagram + Website + Details) */}
+                        <div className="space-y-2.5 pt-3 border-t border-[#0B3B24]/15">
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-full py-2.5 px-3 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm bg-[#25D366] hover:bg-[#1ebe5d] text-[#072616] transition-colors"
+                          >
+                            <MessageCircle size={15} className="shrink-0" />
+                            <span>Falar no WhatsApp</span>
+                          </a>
+
+                          {(instaUrl || siteUrl) && (
+                            <div className={`grid gap-2 ${hasBothSecondary ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                              {instaUrl && (
+                                <a
+                                  href={instaUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="py-2 px-3 rounded-xl border border-[#0B3B24]/25 bg-[#F4F8F5] hover:bg-[#E7F1EB] text-[#0C261A] text-[11px] font-bold flex items-center justify-center gap-1.5 min-w-0 transition-colors whitespace-nowrap"
+                                >
+                                  <Instagram size={13} className="shrink-0 text-[#15803D]" />
+                                  <span>Instagram</span>
+                                </a>
+                              )}
+                              {siteUrl && (
+                                <a
+                                  href={siteUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="py-2 px-3 rounded-xl border border-[#0B3B24]/25 bg-[#F4F8F5] hover:bg-[#E7F1EB] text-[#0C261A] text-[11px] font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                                >
+                                  <Globe size={13} className="shrink-0 text-[#15803D]" />
+                                  <span>Site</span>
+                                </a>
+                              )}
+                            </div>
+                          )}
+
+                          <div className="text-center pt-0.5">
+                            <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#0B3B24] hover:text-[#15803D] hover:underline">
+                              + Ver Ficha Completa
+                            </span>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                {filteredDirectory.length > visibleDirLimit && (
+                  <div className="flex flex-col items-center gap-2 pt-2">
+                    <p className="text-xs font-semibold px-3.5 py-1 rounded-full bg-[#0B3B24]/90 text-white shadow-sm">
+                      Exibindo {visibleDirectoryBrands.length} de {filteredDirectory.length} colegas
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setVisibleDirLimit((prev) => prev + 24)}
+                      className="px-6 py-3 rounded-full text-xs font-extrabold uppercase tracking-wider shadow-md cursor-pointer transition-transform active:scale-95 bg-[#25D366] text-[#072616]"
+                    >
+                      Carregar mais colegas ({filteredDirectory.length - visibleDirLimit} restantes)
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}
@@ -1548,24 +1592,24 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
         {/* ==================== TAB 3: EVENTOS ==================== */}
         {!loadingFeed && activeTab === 'eventos' && (
           <div className="space-y-5">
-            <div>
-              <h2 className="font-serif font-bold text-2xl" style={{ color: theme.brandText }}>
+            <div className="rounded-3xl bg-[#F5F9F6] border border-[#0B3B24]/20 p-5 sm:p-6 shadow-md">
+              <h2
+                className="font-serif font-bold text-xl sm:text-2xl text-[#0C261A]"
+                style={{ color: '#0C261A' }}
+              >
                 Eventos da Comunidade
               </h2>
-              <p className="text-xs mt-1" style={{ color: theme.textMuted }}>
+              <p className="text-xs sm:text-sm mt-1 text-[#3E594C] leading-relaxed">
                 Manifeste seu interesse em 1 clique — seu nome vai direto para a lista da organização.
               </p>
             </div>
 
             {events.length === 0 ? (
-              <div
-                className="rounded-3xl border backdrop-blur-xl p-10 text-center space-y-2"
-                style={{ backgroundColor: theme.cardBg, borderColor: theme.primaryBorder }}
-              >
-                <p className="font-serif font-bold text-lg" style={{ color: theme.text }}>
+              <div className="rounded-3xl border border-[#0B3B24]/15 bg-[#F5F9F6] p-8 sm:p-10 text-center space-y-2 shadow-md">
+                <p className="font-serif font-bold text-lg text-[#0C261A]" style={{ color: '#0C261A' }}>
                   Nenhum evento aberto no momento.
                 </p>
-                <p className="text-xs" style={{ color: theme.textMuted }}>
+                <p className="text-sm text-[#3E594C]">
                   Assim que a administração anunciar o próximo encontro, ele aparecerá aqui!
                 </p>
               </div>
@@ -1574,41 +1618,49 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 {events.map((ev) => (
                   <div
                     key={ev.id}
-                    className="rounded-3xl border backdrop-blur-xl overflow-hidden shadow-md flex flex-col"
-                    style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
+                    className="rounded-3xl border-2 border-[#0B3B24] bg-white text-[#0C261A] overflow-hidden shadow-md flex flex-col"
                   >
                     {ev.image && (
-                      <div className="aspect-square max-h-64 w-full overflow-hidden">
-                        <img src={ev.image} alt={ev.title} className="w-full h-full object-cover" />
+                      <div className="aspect-square max-h-64 w-full overflow-hidden bg-stone-100">
+                        <img
+                          src={ev.image}
+                          alt={ev.title}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover"
+                        />
                       </div>
                     )}
                     <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                       <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold" style={{ color: theme.primary }}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-[#15803D]">
                             {ev.dateBr} {ev.timeBr ? `às ${ev.timeBr} (Brasília)` : ''}
                           </span>
-                          <span className="text-[11px] font-semibold" style={{ color: theme.textMuted }}>
+                          <span className="text-[11px] font-semibold text-[#435D50]">
                             {ev.interestCount || 0} interessada(s)
                             {ev.maxSpots ? ` · ${ev.maxSpots} vagas` : ''}
                           </span>
                         </div>
-                        <h3 className="font-serif font-bold text-xl" style={{ color: theme.text }}>
+                        <h3
+                          className="font-serif font-bold text-xl leading-snug text-[#0C261A]"
+                          style={{ color: '#0C261A' }}
+                        >
                           {ev.title}
                         </h3>
                         {ev.location && (
-                          <p className="text-xs flex items-center gap-1.5" style={{ color: theme.textMuted }}>
-                            <MapPin size={13} style={{ color: theme.primary }} />
-                            {ev.location}
+                          <p className="text-xs sm:text-sm flex items-center gap-1.5 text-[#3E594C]">
+                            <MapPin size={14} className="text-[#15803D] shrink-0" />
+                            <span>{ev.location}</span>
                           </p>
                         )}
                         {ev.priceInfo && (
-                          <p className="text-xs font-semibold" style={{ color: theme.primary }}>
+                          <p className="text-xs font-bold text-[#15803D]">
                             Investimento: {ev.priceInfo}
                           </p>
                         )}
                         {ev.description && (
-                          <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: theme.textMuted }}>
+                          <p className="text-sm leading-relaxed whitespace-pre-line text-[#435D50]">
                             {ev.description}
                           </p>
                         )}
@@ -1618,16 +1670,16 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                         type="button"
                         disabled={togglingEventId === ev.id}
                         onClick={() => handleToggleEventInterest(ev.id)}
-                        className="w-full py-3.5 rounded-2xl text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 cursor-pointer transition-all"
-                        style={{
-                          backgroundColor: ev.userInterested ? theme.primaryTint18 : theme.buttonBg,
-                          color: ev.userInterested ? theme.primary : theme.buttonContrast,
-                        }}
+                        className={`w-full py-3.5 px-4 rounded-2xl text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-all shadow-sm ${
+                          ev.userInterested
+                            ? 'bg-[#E3F5EA] text-[#15803D] border border-[#15803D]/40 hover:bg-[#D4EEDF]'
+                            : 'bg-[#0B3B24] hover:bg-[#115535] text-white'
+                        }`}
                       >
                         {togglingEventId === ev.id ? (
-                          <Loader2 size={15} className="animate-spin" />
+                          <Loader2 size={15} className="animate-spin shrink-0" />
                         ) : (
-                          <CheckCircle2 size={15} />
+                          <CheckCircle2 size={15} className="shrink-0" />
                         )}
                         <span>
                           {ev.userInterested ? 'Interesse Confirmado (Cancelar)' : 'Tenho Interesse · Entrar na Lista'}
@@ -1645,8 +1697,11 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
         {!loadingFeed && activeTab === 'minha_marca' && (
           <form
             onSubmit={handleSaveMyBrand}
-            className="rounded-3xl border backdrop-blur-xl p-6 sm:p-8 shadow-lg space-y-6 max-w-3xl mx-auto"
-            style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
+            className="rounded-3xl border p-5 sm:p-8 shadow-xl space-y-6 max-w-3xl mx-auto"
+            style={{
+              backgroundColor: theme.isDark ? '#1E2521' : '#FFFFFF',
+              borderColor: theme.isDark ? 'rgba(255,255,255,0.16)' : '#0B3B24',
+            }}
           >
             <div>
               <h2 className="font-serif font-bold text-2xl" style={{ color: theme.brandText }}>
@@ -1660,14 +1715,14 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
             {/* Brand Logo / Photo Upload 1080x1080 WebP */}
             <div className="flex flex-col sm:flex-row items-center gap-5">
               <div
-                className="w-28 h-28 rounded-3xl overflow-hidden border-2 shrink-0"
-                style={{ borderColor: theme.primary, backgroundColor: theme.cardBgSolid }}
+                className="w-28 h-28 rounded-3xl overflow-hidden border-2 bg-white shrink-0"
+                style={{ borderColor: theme.primary }}
               >
                 <img src={brandForm.logo} alt="Logo da Marca" className="w-full h-full object-cover" />
               </div>
               <div className="space-y-2 text-center sm:text-left">
                 <label
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer shadow-sm"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer shadow-md"
                   style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
                 >
                   {uploadingLogo ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
@@ -1692,13 +1747,13 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 >
                   <span
                     className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider shrink-0"
-                    style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                    style={{ backgroundColor: '#25D366', color: '#071a0f' }}
                   >
                     Atenção
                   </span>
                   <span
                     className="text-xs font-bold leading-snug"
-                    style={{ color: theme.isDark ? '#bbf7d0' : '#065f46' }}
+                    style={{ color: theme.isDark ? '#b7ffd1' : '#0b5c2b' }}
                   >
                     O logo utilizado precisa ter fundo branco ou claro (não utilize fundo escuro).
                   </span>
@@ -1900,8 +1955,8 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                   </p>
                 </div>
                 <span
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider"
-                  style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider"
+                  style={{ backgroundColor: 'rgba(37, 211, 102, 0.2)', color: theme.isDark ? '#86efac' : '#0b5c2b' }}
                 >
                   <Lock size={11} />
                   <span>Visível só para a gestão</span>
@@ -1912,9 +1967,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 <label
                   className="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors"
                   style={{
-                    borderColor: opportunitiesForm.interestedLivesPodcasts
-                      ? '#25D366'
-                      : theme.inputBorder,
+                    borderColor: opportunitiesForm.interestedLivesPodcasts ? '#25D366' : theme.inputBorder,
                     backgroundColor: opportunitiesForm.interestedLivesPodcasts
                       ? 'rgba(37, 211, 102, 0.14)'
                       : theme.inputBg,
@@ -1929,9 +1982,9 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                         interestedLivesPodcasts: e.target.checked,
                       }))
                     }
-                    className="mt-0.5 w-4 h-4 accent-emerald-500 rounded cursor-pointer shrink-0"
+                    className="mt-0.5 w-4 h-4 accent-[#25D366] rounded cursor-pointer shrink-0"
                   />
-                  <span className="text-xs sm:text-sm font-medium leading-snug" style={{ color: theme.inputText }}>
+                  <span className="text-xs sm:text-sm font-medium leading-snug" style={{ color: theme.text }}>
                     Quero participar de lives / podcasts (eventos online)
                   </span>
                 </label>
@@ -1939,9 +1992,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 <div
                   className="rounded-xl border p-3 space-y-3 transition-colors"
                   style={{
-                    borderColor: opportunitiesForm.interestedSupplierAssociado
-                      ? '#25D366'
-                      : theme.inputBorder,
+                    borderColor: opportunitiesForm.interestedSupplierAssociado ? '#25D366' : theme.inputBorder,
                     backgroundColor: opportunitiesForm.interestedSupplierAssociado
                       ? 'rgba(37, 211, 102, 0.14)'
                       : theme.inputBg,
@@ -1957,9 +2008,9 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                           interestedSupplierAssociado: e.target.checked,
                         }))
                       }
-                      className="mt-0.5 w-4 h-4 accent-emerald-500 rounded cursor-pointer shrink-0"
+                      className="mt-0.5 w-4 h-4 accent-[#25D366] rounded cursor-pointer shrink-0"
                     />
-                    <span className="text-xs sm:text-sm font-medium leading-snug" style={{ color: theme.inputText }}>
+                    <span className="text-xs sm:text-sm font-medium leading-snug" style={{ color: theme.text }}>
                       Sou prestadora de serviços ou vendo produtos e quero fazer parte do{' '}
                       <strong>&ldquo;Associado Damas&rdquo;</strong> como fornecedora
                     </span>
@@ -2000,9 +2051,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 <label
                   className="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors"
                   style={{
-                    borderColor: opportunitiesForm.interestedInPersonEvents
-                      ? '#25D366'
-                      : theme.inputBorder,
+                    borderColor: opportunitiesForm.interestedInPersonEvents ? '#25D366' : theme.inputBorder,
                     backgroundColor: opportunitiesForm.interestedInPersonEvents
                       ? 'rgba(37, 211, 102, 0.14)'
                       : theme.inputBg,
@@ -2017,9 +2066,9 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                         interestedInPersonEvents: e.target.checked,
                       }))
                     }
-                    className="mt-0.5 w-4 h-4 accent-emerald-500 rounded cursor-pointer shrink-0"
+                    className="mt-0.5 w-4 h-4 accent-[#25D366] rounded cursor-pointer shrink-0"
                   />
-                  <span className="text-xs sm:text-sm font-medium leading-snug" style={{ color: theme.inputText }}>
+                  <span className="text-xs sm:text-sm font-medium leading-snug" style={{ color: theme.text }}>
                     Tenho interesse em participar de eventos presenciais
                   </span>
                 </label>
@@ -2027,9 +2076,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 <label
                   className="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors"
                   style={{
-                    borderColor: opportunitiesForm.interestedSponsor
-                      ? '#25D366'
-                      : theme.inputBorder,
+                    borderColor: opportunitiesForm.interestedSponsor ? '#25D366' : theme.inputBorder,
                     backgroundColor: opportunitiesForm.interestedSponsor
                       ? 'rgba(37, 211, 102, 0.14)'
                       : theme.inputBg,
@@ -2044,9 +2091,9 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                         interestedSponsor: e.target.checked,
                       }))
                     }
-                    className="mt-0.5 w-4 h-4 accent-emerald-500 rounded cursor-pointer shrink-0"
+                    className="mt-0.5 w-4 h-4 accent-[#25D366] rounded cursor-pointer shrink-0"
                   />
-                  <span className="text-xs sm:text-sm font-medium leading-snug" style={{ color: theme.inputText }}>
+                  <span className="text-xs sm:text-sm font-medium leading-snug" style={{ color: theme.text }}>
                     Tenho interesse em ser apoiadora / patrocinadora do Damas em Movimento
                   </span>
                 </label>
@@ -2066,7 +2113,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
         )}
       </main>
 
-      {/* Colleague Complete Profile Modal (parity with Vitrine Pública) */}
+      {/* Compact Square-Proportioned Colleague Complete Profile Modal — crisp white card with dark green border */}
       <AnimatePresence>
         {selectedDirectoryBrand && (
           <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 overflow-y-auto">
@@ -2075,89 +2122,67 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setSelectedDirectoryBrand(null)}
-              className="fixed inset-0 bg-black/70 backdrop-blur-md"
+              className="fixed inset-0 bg-[#06180E]/65 backdrop-blur-sm"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.94, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 14 }}
-              className="relative w-full max-w-md rounded-3xl border shadow-2xl overflow-hidden my-auto max-h-[92vh] overflow-y-auto"
-              style={{
-                backgroundColor: theme.modalBg,
-                borderColor: theme.primaryBorder,
-                color: theme.text,
-              }}
+              className="relative w-full max-w-[520px] rounded-3xl border-2 border-[#0B3B24] bg-white text-[#0C261A] shadow-2xl overflow-hidden my-auto max-h-[88vh] flex flex-col"
             >
               <button
                 type="button"
                 onClick={() => setSelectedDirectoryBrand(null)}
                 aria-label="Fechar"
-                className="absolute top-6 right-6 z-10 w-9 h-9 rounded-full border flex items-center justify-center cursor-pointer shadow-lg transition-transform active:scale-95"
-                style={{
-                  backgroundColor: theme.cardBgSolid,
-                  borderColor: theme.primaryBorderStrong,
-                  color: theme.text,
-                }}
+                className="absolute top-4 right-4 z-10 w-8 h-8 rounded-full border border-[#0B3B24]/20 bg-[#F4F8F5] text-[#0C261A] hover:bg-[#E5EFE9] flex items-center justify-center cursor-pointer transition-transform active:scale-95"
               >
-                <X size={18} />
+                <X size={16} />
               </button>
 
-              <div className="p-4 sm:p-5 pb-0">
-                <div
-                  className="w-full aspect-square rounded-2xl overflow-hidden border shadow-inner"
-                  style={{ borderColor: theme.primaryBorder, backgroundColor: theme.cardBgSolid }}
-                >
-                  <img
-                    src={selectedDirectoryBrand.logo || '/icon-512.png'}
-                    alt={selectedDirectoryBrand.brandName}
-                    className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
-                  />
-                </div>
-              </div>
-
-              <div className="p-5 sm:p-6 pt-4 space-y-4">
-                <div>
-                  <span
-                    className="text-[11px] font-bold uppercase tracking-widest"
-                    style={{ color: theme.primary }}
-                  >
-                    {selectedDirectoryBrand.categoryName || 'Damas em movimento'}
-                  </span>
-                  <h3
-                    className="text-2xl font-playfair font-bold tracking-tight mt-0.5"
-                    style={{ color: theme.categoryText }}
-                  >
-                    {selectedDirectoryBrand.brandName}
-                  </h3>
-                  <p className="text-sm font-medium mt-0.5" style={{ color: theme.textMuted }}>
-                    por <strong style={{ color: theme.text }}>{selectedDirectoryBrand.ownerName}</strong>
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap gap-2 text-xs" style={{ color: theme.textMuted }}>
-                  {selectedDirectoryBrand.city && (
-                    <span
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border"
-                      style={{ borderColor: theme.primaryBorder, backgroundColor: theme.primaryTint05 }}
+              <div className="p-5 sm:p-6 overflow-y-auto space-y-4">
+                <div className="flex items-center gap-4 pr-8">
+                  <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-2xl overflow-hidden border border-[#0B3B24]/20 bg-white shadow-xs">
+                    <img
+                      src={selectedDirectoryBrand.logo || '/icon-192.png'}
+                      alt={selectedDirectoryBrand.brandName}
+                      decoding="async"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-extrabold uppercase tracking-widest block truncate text-[#15803D]">
+                      {selectedDirectoryBrand.categoryName || 'Damas em movimento'}
+                    </span>
+                    <h3
+                      className="text-xl sm:text-2xl font-playfair font-bold tracking-tight leading-tight mt-0.5 text-[#0C261A]"
+                      style={{ color: '#0C261A' }}
                     >
-                      <MapPin size={13} style={{ color: theme.primary }} />
+                      {selectedDirectoryBrand.brandName}
+                    </h3>
+                    <p className="text-xs sm:text-sm font-medium mt-0.5 text-[#435D50]">
+                      por <strong className="text-[#0C261A]">{selectedDirectoryBrand.ownerName}</strong>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2 text-xs text-[#0C261A]">
+                  {selectedDirectoryBrand.city && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[#0B3B24]/20 bg-[#F4F8F5] font-medium">
+                      <MapPin size={13} className="text-[#15803D]" />
                       {selectedDirectoryBrand.city}
                     </span>
                   )}
-                  <span
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border"
-                    style={{ borderColor: theme.primaryBorder, backgroundColor: theme.primaryTint05 }}
-                  >
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-[#0B3B24]/20 bg-[#F4F8F5] font-medium">
                     {SERVICE_MODE_LABELS[selectedDirectoryBrand.serviceMode] || 'Presencial e Online'}
                   </span>
                 </div>
 
                 {selectedDirectoryBrand.servicesSummary && (
-                  <div>
-                    <h4 className="text-xs font-bold uppercase tracking-wider mb-1" style={{ color: theme.primary }}>
+                  <div className="p-3.5 rounded-2xl border border-[#0B3B24]/15 bg-[#F5F9F6]">
+                    <h4 className="text-[11px] font-extrabold uppercase tracking-wider mb-1 text-[#15803D]">
                       O que oferece
                     </h4>
-                    <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: theme.text }}>
+                    <p className="text-sm leading-relaxed whitespace-pre-line text-[#0C261A]">
                       {selectedDirectoryBrand.servicesSummary}
                     </p>
                   </div>
@@ -2165,17 +2190,17 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
 
                 {selectedDirectoryBrand.bio && (
                   <div>
-                    <h4 className="text-xs font-bold uppercase tracking-wider mb-1" style={{ color: theme.primary }}>
+                    <h4 className="text-[11px] font-extrabold uppercase tracking-wider mb-1 text-[#15803D]">
                       Sobre a marca
                     </h4>
-                    <p className="text-sm leading-relaxed whitespace-pre-line" style={{ color: theme.textMuted }}>
+                    <p className="text-sm leading-relaxed whitespace-pre-line text-[#435D50]">
                       {selectedDirectoryBrand.bio}
                     </p>
                   </div>
                 )}
 
                 {selectedDirectoryBrand.keywords && selectedDirectoryBrand.keywords.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-1">
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
                     {selectedDirectoryBrand.keywords.map((kw, idx) => (
                       <button
                         key={idx}
@@ -2184,21 +2209,16 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                           setDirSearch(kw);
                           setSelectedDirectoryBrand(null);
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border cursor-pointer"
-                        style={{
-                          backgroundColor: theme.primaryTint08,
-                          borderColor: theme.primaryBorder,
-                          color: theme.text,
-                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border border-[#15803D]/30 bg-[#ECFDF3] text-[#0B3B24] hover:bg-[#DCFCE7] cursor-pointer"
                       >
-                        <Tag size={11} style={{ color: theme.primary }} />
+                        <Tag size={11} className="text-[#15803D]" />
                         {kw}
                       </button>
                     ))}
                   </div>
                 )}
 
-                <div className="pt-3 flex flex-col gap-2.5">
+                <div className="pt-2.5 flex flex-col gap-2.5 border-t border-[#0B3B24]/15">
                   <a
                     href={buildWhatsAppUrl(
                       selectedDirectoryBrand.whatsapp,
@@ -2206,8 +2226,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                     )}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full py-3.5 px-5 rounded-full font-bold text-xs uppercase tracking-widest shadow-lg flex items-center justify-center gap-2"
-                    style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                    className="w-full py-3.5 px-5 rounded-full font-extrabold text-xs uppercase tracking-widest shadow-md flex items-center justify-center gap-2 bg-[#25D366] hover:bg-[#1ebe5d] text-[#072616] transition-colors"
                   >
                     <MessageCircle size={16} />
                     <span>Chamar no WhatsApp</span>
@@ -2228,17 +2247,10 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                           href={buildInstagramUrl(selectedDirectoryBrand.instagram)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="py-2.5 px-4 rounded-full border text-xs font-bold flex items-center justify-center gap-1.5 min-w-0"
-                          style={{
-                            borderColor: theme.primaryBorderStrong,
-                            color: theme.text,
-                            backgroundColor: theme.primaryTint05,
-                          }}
+                          className="py-2.5 px-4 rounded-full border border-[#0B3B24]/25 bg-[#F4F8F5] hover:bg-[#E7F1EB] text-[#0C261A] text-xs font-bold flex items-center justify-center gap-1.5 min-w-0 transition-colors whitespace-nowrap"
                         >
-                          <Instagram size={14} className="shrink-0" style={{ color: theme.primary }} />
-                          <span className="truncate">
-                            {formatInstagramHandle(selectedDirectoryBrand.instagram)}
-                          </span>
+                          <Instagram size={14} className="shrink-0 text-[#15803D]" />
+                          <span>Instagram</span>
                         </a>
                       )}
                       {sanitizeExternalUrl(selectedDirectoryBrand.website) && (
@@ -2246,15 +2258,10 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                           href={sanitizeExternalUrl(selectedDirectoryBrand.website)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="py-2.5 px-4 rounded-full border text-xs font-bold flex items-center justify-center gap-1.5"
-                          style={{
-                            borderColor: theme.primaryBorderStrong,
-                            color: theme.text,
-                            backgroundColor: theme.primaryTint05,
-                          }}
+                          className="py-2.5 px-4 rounded-full border border-[#0B3B24]/25 bg-[#F4F8F5] hover:bg-[#E7F1EB] text-[#0C261A] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                         >
-                          <Globe size={14} className="shrink-0" style={{ color: theme.primary }} />
-                          <span>Site / Link</span>
+                          <Globe size={14} className="shrink-0 text-[#15803D]" />
+                          <span>Site</span>
                         </a>
                       )}
                     </div>

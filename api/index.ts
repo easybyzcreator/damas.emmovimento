@@ -3527,6 +3527,7 @@ export function createApiApp(): Express {
         (a, b) => (a.order ?? 0) - (b.order ?? 0) || (b.createdAt || 0) - (a.createdAt || 0)
       );
 
+      res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=120');
       return res.json({ articles, ads, testimonials });
     } catch (err) {
       console.error('[public/site-content GET] error:', err);
@@ -3746,7 +3747,7 @@ export function createApiApp(): Express {
         advertiserName,
         size: normalizeAdSize(body.size),
         image: cleanImageValue(body.image, 220_000),
-        description: cleanString(body.description, 500),
+        description: cleanString(body.description, 5000),
         ctaLabel: cleanString(body.ctaLabel, 60) || 'Saiba Mais',
         ctaUrl,
         startDateBr: cleanString(body.startDateBr, 20),
@@ -3801,7 +3802,7 @@ export function createApiApp(): Express {
         size: body.size !== undefined ? normalizeAdSize(body.size) : existing.size,
         image: body.image !== undefined ? cleanImageValue(body.image, 220_000) : existing.image,
         description:
-          body.description !== undefined ? cleanString(body.description, 500) : existing.description,
+          body.description !== undefined ? cleanString(body.description, 5000) : existing.description,
         ctaLabel:
           body.ctaLabel !== undefined
             ? cleanString(body.ctaLabel, 60) || 'Saiba Mais'

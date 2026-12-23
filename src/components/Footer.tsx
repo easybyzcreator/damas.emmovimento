@@ -9,15 +9,21 @@ interface FooterProps {
   onOpenAdmin?: () => void;
   hideActionButtons?: boolean;
   disableExternalLinks?: boolean;
+  variant?: 'editorial' | 'intro' | 'theme';
 }
 
 export default function Footer({
   settings,
   hideActionButtons = false,
   disableExternalLinks = false,
+  variant = 'theme',
 }: FooterProps) {
   const theme = getBrandTheme(settings);
-  const primaryColor = theme.primary;
+  const isEditorial = variant === 'editorial';
+  const isIntro = variant === 'intro';
+  const primaryColor = isEditorial ? '#0B3B24' : isIntro ? '#F2FAF5' : theme.primary;
+  const buttonBg = isEditorial ? '#0B3B24' : isIntro ? '#25D366' : theme.buttonBg;
+  const buttonText = isEditorial ? '#FFFFFF' : isIntro ? '#072616' : theme.buttonContrast;
   const [activePromoModal, setActivePromoModal] = useState<{ title: string; image: string } | null>(null);
 
   const masterEnabled = settings?.footerButtonsEnabled !== false;
@@ -35,7 +41,9 @@ export default function Footer({
   const attributionContent = (
     <>
       <p
-        className="text-[10px] tracking-[0.2em] font-sans font-bold uppercase group-hover:opacity-80 transition-opacity"
+        className={`text-[10px] tracking-[0.2em] font-sans font-bold uppercase group-hover:opacity-80 transition-opacity ${
+          isIntro ? 'drop-shadow-[0_1px_4px_rgba(0,0,0,0.45)]' : ''
+        }`}
         style={{ color: primaryColor }}
       >
         DEVELOPED BY
@@ -43,7 +51,9 @@ export default function Footer({
       <motion.div
         role="img"
         aria-label="EasyByz Logo"
-        className="h-[158px] w-[158px] transition-colors duration-300"
+        className={`h-[158px] w-[158px] transition-colors duration-300 ${
+          isIntro ? 'drop-shadow-[0_2px_8px_rgba(0,0,0,0.35)]' : ''
+        }`}
         style={{
           backgroundColor: primaryColor,
           WebkitMaskImage: 'url("/easybyz-footer-logo.png")',
@@ -64,10 +74,18 @@ export default function Footer({
   );
 
   return (
-    <footer className="w-full py-8 flex flex-col items-center justify-center gap-4 mt-auto px-4">
+    <footer
+      className={`w-full flex flex-col items-center justify-center gap-4 mt-auto px-4 ${
+        isEditorial
+          ? 'py-8 bg-transparent'
+          : isIntro
+            ? 'pt-2 pb-8 bg-transparent'
+            : 'py-8'
+      }`}
+    >
       {/* Botões de Ação configuráveis (ex: EVENTOS & MENTORIA) */}
       {showButtonsBlock && (
-        <div className="flex flex-col items-center justify-center gap-3.5 mb-8 w-full max-w-xs animate-in fade-in">
+        <div className="flex flex-col items-center justify-center gap-3.5 mb-6 w-full max-w-xs animate-in fade-in">
           {/* Botão 1 */}
           {btn1Enabled && (
             <div className="relative flex flex-col items-center justify-center w-full max-w-[260px]">
@@ -80,10 +98,10 @@ export default function Footer({
                     setActivePromoModal({ title: btn1Label, image: btn1Image });
                   }
                 }}
-                className={`w-full py-3.5 px-6 rounded-full font-bold text-xs uppercase tracking-widest shadow-md hover:shadow-lg transition-all text-center border border-white/20 flex items-center justify-center hover:brightness-110 ${
-                  btn1Image ? 'cursor-pointer' : 'cursor-default'
-                }`}
-                style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                className={`w-full py-3.5 px-6 rounded-full font-bold text-xs uppercase tracking-widest shadow-md hover:shadow-lg transition-all text-center border flex items-center justify-center hover:brightness-110 ${
+                  isEditorial ? 'border-[#0B3B24]/20' : 'border-white/20'
+                } ${btn1Image ? 'cursor-pointer' : 'cursor-default'}`}
+                style={{ backgroundColor: buttonBg, color: buttonText }}
               >
                 {btn1Label}
               </motion.button>
@@ -102,10 +120,10 @@ export default function Footer({
                     setActivePromoModal({ title: btn2Label, image: btn2Image });
                   }
                 }}
-                className={`w-full py-3.5 px-6 rounded-full font-bold text-xs uppercase tracking-widest shadow-md hover:shadow-lg transition-all text-center border border-white/20 flex items-center justify-center hover:brightness-110 ${
-                  btn2Image ? 'cursor-pointer' : 'cursor-default'
-                }`}
-                style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                className={`w-full py-3.5 px-6 rounded-full font-bold text-xs uppercase tracking-widest shadow-md hover:shadow-lg transition-all text-center border flex items-center justify-center hover:brightness-110 ${
+                  isEditorial ? 'border-[#0B3B24]/20' : 'border-white/20'
+                } ${btn2Image ? 'cursor-pointer' : 'cursor-default'}`}
+                style={{ backgroundColor: buttonBg, color: buttonText }}
               >
                 {btn2Label}
               </motion.button>

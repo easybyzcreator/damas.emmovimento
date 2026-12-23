@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { collection, doc, onSnapshot } from 'firebase/firestore';
 import { Toaster } from 'sonner';
 import { db } from './firebase';
@@ -15,12 +15,40 @@ import {
   DEFAULT_COMMUNITY_SETTINGS,
   ensureCommunitySeed,
 } from './services/communitySeedService';
-import { PublicShowcase } from './components/PublicShowcase';
-import { OfficialSite } from './components/OfficialSite';
-import { MembersClub } from './components/MembersClub';
-import { AdminPanel } from './components/AdminPanel';
-import { PublicContractPage } from './components/PublicContractPage';
 import Footer from './components/Footer';
+
+// Carregamento sob demanda por página (Code Splitting): cada visitante baixa apenas o código da tela que abriu
+const PublicShowcase = lazy(() =>
+  import('./components/PublicShowcase').then((m) => ({ default: m.PublicShowcase }))
+);
+const OfficialSite = lazy(() =>
+  import('./components/OfficialSite').then((m) => ({ default: m.OfficialSite }))
+);
+const MembersClub = lazy(() =>
+  import('./components/MembersClub').then((m) => ({ default: m.MembersClub }))
+);
+const AdminPanel = lazy(() =>
+  import('./components/AdminPanel').then((m) => ({ default: m.AdminPanel }))
+);
+const PublicContractPage = lazy(() =>
+  import('./components/PublicContractPage').then((m) => ({ default: m.PublicContractPage }))
+);
+const BioLinksPage = lazy(() =>
+  import('./components/BioLinksPage').then((m) => ({ default: m.BioLinksPage }))
+);
+
+const RouteLoadingFallback: React.FC<{ dark?: boolean }> = ({ dark = false }) => (
+  <div
+    className="flex-grow flex flex-col items-center justify-center min-h-[60vh] gap-3 px-4"
+    style={{ color: dark ? '#e5e7eb' : '#0B3B24' }}
+  >
+    <div
+      className="w-9 h-9 rounded-full border-2 border-current border-t-transparent animate-spin"
+      aria-hidden="true"
+    />
+    <p className="text-xs font-semibold tracking-wider uppercase opacity-75">Carregando...</p>
+  </div>
+);
 
 function parseRouteFromLocation(): AppRoute {
   const path = window.location.pathname.toLowerCase();
@@ -29,6 +57,7 @@ function parseRouteFromLocation(): AppRoute {
   if (path.startsWith('/admin') || hash.includes('admin')) return 'admin';
   if (path.startsWith('/clube') || hash.includes('clube')) return 'clube';
   if (path.startsWith('/site') || hash.includes('site')) return 'site';
+  if (path.startsWith('/links') || hash.includes('links')) return 'links';
   return 'vitrine';
 }
 
@@ -46,6 +75,8 @@ function routeToPath(route: AppRoute): string {
       return '/clube';
     case 'site':
       return '/site';
+    case 'links':
+      return '/links';
     case 'vitrine':
     default:
       return '/';
@@ -60,6 +91,7 @@ export default function App() {
   const [brands, setBrands] = useState<BrandProfile[]>([]);
   const [events, setEvents] = useState<CommunityEvent[]>([]);
   const [loadingBrands, setLoadingBrands] = useState(true);
+  const [vitrineIntroVisible, setVitrineIntroVisible] = useState(false);
 
   const navigate = (nextRoute: AppRoute) => {
     setRoute(nextRoute);
@@ -85,11 +117,14 @@ export default function App() {
 
   // Seed default community config & categories if Firestore is brand new
   useEffect(() => {
+    if (route === 'contrato') return;
     ensureCommunitySeed();
-  }, []);
+  }, [route]);
 
-  // Live public Firestore subscriptions (settings, categories, public active brands, public active events)
+  // Core Firestore subscriptions (settings & categories — lightweight, needed on non-contract routes)
   useEffect(() => {
+    if (route === 'contrato') return;
+
     const unsubSettings = onSnapshot(
       doc(db, 'configuracoes', 'geral'),
       (snap) => {
@@ -123,6 +158,22 @@ export default function App() {
       }
     );
 
+    return () => {
+      unsubSettings();
+      unsubCats();
+    };
+  }, [route]);
+
+  // Route-aware Firestore subscriptions:
+  // - marcas only load on /vitrine and /site (avoiding heavy downloads on /links, /clube, /admin)
+  // - eventos load on /vitrine, /site, and /links (lightweight, for next event highlight)
+  const needsPublicBrands = route === 'vitrine' || route === 'site';
+  const needsPublicEvents = route === 'vitrine' || route === 'site' || route === 'links';
+
+  useEffect(() => {
+    if (!needsPublicBrands) return;
+    setLoadingBrands(true);
+
     const unsubBrands = onSnapshot(
       collection(db, 'marcas'),
       (snap) => {
@@ -139,6 +190,14 @@ export default function App() {
       }
     );
 
+    return () => {
+      unsubBrands();
+    };
+  }, [needsPublicBrands]);
+
+  useEffect(() => {
+    if (!needsPublicEvents) return;
+
     const unsubEvents = onSnapshot(
       collection(db, 'eventos'),
       (snap) => {
@@ -154,12 +213,9 @@ export default function App() {
     );
 
     return () => {
-      unsubSettings();
-      unsubCats();
-      unsubBrands();
       unsubEvents();
     };
-  }, []);
+  }, [needsPublicEvents]);
 
   const activeSettings = resolveSettingsForRoute(settings, route);
   const theme = getBrandTheme(activeSettings);
@@ -186,7 +242,9 @@ export default function App() {
             ? ' · Clube das Membras'
             : route === 'site'
               ? ' · Comunidade'
-              : ' · Vitrine de Marcas';
+              : route === 'links'
+                ? ' · Links Oficiais'
+                : ' · Vitrine de Marcas';
     document.title = `${brandTitle}${suffix}`;
 
     const themeColorMeta =
@@ -241,17 +299,41 @@ export default function App() {
     return (
       <>
         <Toaster position="top-center" richColors />
-        <PublicContractPage slug={contractSlug} />
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <PublicContractPage slug={contractSlug} />
+        </Suspense>
       </>
     );
   }
 
+  if (route === 'links') {
+    return (
+      <>
+        <Toaster position="top-center" richColors />
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <BioLinksPage
+            settings={activeSettings}
+            categories={categories}
+            events={events}
+            onNavigate={navigate}
+          />
+        </Suspense>
+      </>
+    );
+  }
+
+  const isEditorialVitrine = route === 'vitrine';
+  const isVitrineIntro = isEditorialVitrine && vitrineIntroVisible;
+
   return (
     <div
       className="min-h-screen w-full relative flex flex-col"
-      style={{ backgroundColor: theme.surfaceBg, color: theme.text }}
+      style={{
+        backgroundColor: isEditorialVitrine ? '#F4F7F5' : theme.surfaceBg,
+        color: isEditorialVitrine ? '#0C261A' : theme.text,
+      }}
     >
-      {/* Optional Background Photo + Luxury Vignette Overlay */}
+      {/* Optional Background Photo + Overlay (light editorial veil for Vitrine; theme glass for Clube/Admin) */}
       {activeSettings.backgroundImage ? (
         <>
           <div
@@ -260,63 +342,88 @@ export default function App() {
           />
           <div
             className="fixed inset-0 z-0 pointer-events-none"
-            style={{
-              backgroundColor: theme.glassOverlay,
-              backgroundImage: theme.overlayVignette,
-              backdropFilter: theme.overlayBlur,
-              WebkitBackdropFilter: theme.overlayBlur,
-            }}
+            style={
+              isEditorialVitrine
+                ? {
+                    backgroundColor: 'rgba(205, 213, 208, 0.68)',
+                    backgroundImage:
+                      'linear-gradient(180deg, rgba(10, 22, 16, 0.24) 0%, rgba(10, 22, 16, 0.20) 100%)',
+                    backdropFilter: 'blur(0.5px)',
+                    WebkitBackdropFilter: 'blur(0.5px)',
+                  }
+                : {
+                    backgroundColor: theme.glassOverlay,
+                    backgroundImage: theme.overlayVignette,
+                    backdropFilter: theme.overlayBlur,
+                    WebkitBackdropFilter: theme.overlayBlur,
+                  }
+            }
           />
         </>
       ) : (
         <div
           className="fixed inset-0 z-0 pointer-events-none"
           style={{
-            background: theme.isDark
-              ? `radial-gradient(circle at 18% 12%, ${theme.primaryTint18} 0%, transparent 45%), radial-gradient(circle at 85% 88%, ${theme.primaryTint12} 0%, transparent 45%), #0f0c0a`
-              : `radial-gradient(circle at 18% 12%, ${theme.primaryTint12} 0%, transparent 45%), radial-gradient(circle at 85% 88%, ${theme.primaryTint08} 0%, transparent 45%), #faf7f2`,
+            background: isEditorialVitrine
+              ? 'radial-gradient(circle at 18% 12%, rgba(21,128,61,0.06) 0%, transparent 45%), radial-gradient(circle at 85% 88%, rgba(11,59,36,0.05) 0%, transparent 45%), #F4F7F5'
+              : theme.isDark
+                ? `radial-gradient(circle at 18% 12%, ${theme.primaryTint18} 0%, transparent 45%), radial-gradient(circle at 85% 88%, ${theme.primaryTint12} 0%, transparent 45%), #0f0c0a`
+                : `radial-gradient(circle at 18% 12%, ${theme.primaryTint12} 0%, transparent 45%), radial-gradient(circle at 85% 88%, ${theme.primaryTint08} 0%, transparent 45%), #faf7f2`,
           }}
         />
+      )}
+
+      {/* Unified full-screen intro veil so the Welcome Intro card and Footer share one continuous backdrop with zero cut */}
+      {isVitrineIntro && (
+        <div className="fixed inset-0 z-0 pointer-events-none bg-[#061E12]/42" />
       )}
 
       <Toaster position="top-center" richColors />
 
       <div className="relative z-10 flex-grow flex flex-col w-full">
-        {route === 'vitrine' && (
-          <PublicShowcase
+        <Suspense fallback={<RouteLoadingFallback dark={!isEditorialVitrine && theme.isDark} />}>
+          {route === 'vitrine' && (
+            <PublicShowcase
+              settings={activeSettings}
+              categories={categories}
+              brands={brands}
+              events={events}
+              loading={loadingBrands}
+              onNavigate={navigate}
+              onIntroVisibilityChange={setVitrineIntroVisible}
+            />
+          )}
+
+          {route === 'site' && (
+            <OfficialSite
+              settings={activeSettings}
+              categories={categories}
+              brands={brands}
+              events={events}
+              onNavigate={navigate}
+            />
+          )}
+
+          {route === 'clube' && (
+            <MembersClub settings={activeSettings} categories={categories} onNavigate={navigate} />
+          )}
+
+          {route === 'admin' && (
+            <AdminPanel
+              settings={settings}
+              themeSettings={activeSettings}
+              onSettingsUpdated={(next) => setSettings(next)}
+              onNavigate={navigate}
+            />
+          )}
+        </Suspense>
+
+        {route !== 'admin' && route !== 'site' && (
+          <Footer
             settings={activeSettings}
-            categories={categories}
-            brands={brands}
-            events={events}
-            loading={loadingBrands}
-            onNavigate={navigate}
+            variant={isEditorialVitrine ? (isVitrineIntro ? 'intro' : 'editorial') : 'theme'}
           />
         )}
-
-        {route === 'site' && (
-          <OfficialSite
-            settings={activeSettings}
-            categories={categories}
-            brands={brands}
-            events={events}
-            onNavigate={navigate}
-          />
-        )}
-
-        {route === 'clube' && (
-          <MembersClub settings={activeSettings} categories={categories} onNavigate={navigate} />
-        )}
-
-        {route === 'admin' && (
-          <AdminPanel
-            settings={settings}
-            themeSettings={activeSettings}
-            onSettingsUpdated={(next) => setSettings(next)}
-            onNavigate={navigate}
-          />
-        )}
-
-        {route !== 'admin' && route !== 'site' && <Footer settings={activeSettings} />}
       </div>
     </div>
   );

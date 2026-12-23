@@ -987,6 +987,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       filename: 'qrcode-clube-damas-em-movimento',
     },
     {
+      id: 'qr-links',
+      title: 'Mini-Site Link da Bio (Instagram)',
+      subtitle: 'Página enxuta com botões pontuais e identidade do Damas para usar na bio do Instagram.',
+      url: `${origin}/links`,
+      route: 'links' as AppRoute,
+      filename: 'qrcode-links-bio-damas-em-movimento',
+    },
+    {
       id: 'qr-admin',
       title: 'Painel Administrativo',
       subtitle: 'Acesso exclusivo da gestão (protegido por senha).',

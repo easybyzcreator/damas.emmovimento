@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Newspaper,
   Megaphone,
@@ -182,6 +182,7 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
   const [adFormOpen, setAdFormOpen] = useState(false);
   const [savingAd, setSavingAd] = useState(false);
   const [uploadingAdImg, setUploadingAdImg] = useState(false);
+  const adDescTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [adForm, setAdForm] = useState<{
     advertiserName: string;
     size: SiteAdSize;
@@ -209,6 +210,17 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
     active: true,
     order: 0,
   });
+
+  useEffect(() => {
+    if (!adFormOpen || subTab !== 'ads') return;
+    const raf = window.requestAnimationFrame(() => {
+      const el = adDescTextareaRef.current;
+      if (!el) return;
+      el.style.height = 'auto';
+      el.style.height = `${Math.max(120, el.scrollHeight)}px`;
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [adForm.description, adFormOpen, subTab]);
 
   // --- ASSOCIADO DAMAS FORM ---
   const [savingAssociado, setSavingAssociado] = useState(false);
@@ -1275,14 +1287,27 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-bold mb-1">Descrição do Anúncio</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-bold">Descrição do Anúncio</label>
+                  <span className="text-[11px] opacity-65 tabular-nums">
+                    {adForm.description.length.toLocaleString('pt-BR')} / 5.000 caracteres
+                  </span>
+                </div>
                 <textarea
-                  rows={3}
+                  ref={adDescTextareaRef}
+                  rows={4}
+                  maxLength={5000}
                   value={adForm.description}
-                  onChange={(e) => setAdForm({ ...adForm, description: e.target.value })}
-                  placeholder="Texto curto apresentando a marca, serviço ou condição especial anunciada..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                  onChange={(e) => {
+                    setAdForm({ ...adForm, description: e.target.value });
+                    const el = e.currentTarget;
+                    el.style.height = 'auto';
+                    el.style.height = `${Math.max(120, el.scrollHeight)}px`;
+                  }}
+                  placeholder="Texto apresentando a marca, serviço ou condição especial anunciada..."
+                  className="w-full px-3.5 py-3 rounded-xl border text-sm leading-relaxed overflow-hidden resize-none transition-[height] duration-100"
                   style={{
+                    minHeight: '120px',
                     backgroundColor: theme.inputBg,
                     borderColor: theme.inputBorder,
                     color: theme.inputText,

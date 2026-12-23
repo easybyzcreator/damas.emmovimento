@@ -269,12 +269,12 @@ export const PreRegisterModal: React.FC<PreRegisterModalProps> = ({
                       href={finalWhatsAppUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full py-3.5 px-5 rounded-2xl text-xs font-bold uppercase tracking-widest shadow-lg flex items-center justify-center gap-2"
+                      className="w-full py-3.5 px-5 rounded-2xl text-xs font-bold uppercase tracking-widest shadow-lg inline-flex items-center justify-center gap-2.5 text-center leading-snug"
                       style={{ backgroundColor: '#25D366', color: '#0b1c12' }}
                     >
-                      <MessageCircle size={16} />
+                      <MessageCircle size={17} className="shrink-0" />
                       <span>Abrir WhatsApp e Enviar Respostas</span>
-                      <ExternalLink size={14} />
+                      <ExternalLink size={14} className="shrink-0" />
                     </a>
                   )}
                   <button
@@ -583,7 +583,7 @@ export const PreRegisterModal: React.FC<PreRegisterModalProps> = ({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full py-3.5 rounded-2xl font-bold text-xs uppercase tracking-widest shadow-lg transition-all active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60"
+                  className="w-full py-3.5 px-5 rounded-2xl font-bold text-xs uppercase tracking-widest shadow-lg transition-all active:scale-[0.99] cursor-pointer flex items-center justify-center gap-2.5 text-center leading-snug disabled:opacity-60"
                   style={
                     isReferral
                       ? { backgroundColor: theme.buttonBg, color: theme.buttonContrast }
@@ -591,9 +591,9 @@ export const PreRegisterModal: React.FC<PreRegisterModalProps> = ({
                   }
                 >
                   {submitting ? (
-                    <Loader2 size={15} className="animate-spin" />
+                    <Loader2 size={16} className="animate-spin shrink-0" />
                   ) : !isReferral ? (
-                    <MessageCircle size={16} />
+                    <MessageCircle size={17} className="shrink-0" />
                   ) : null}
                   <span>
                     {isReferral

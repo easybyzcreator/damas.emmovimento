@@ -901,7 +901,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ settings, onNavigate }) =>
                   className={`rounded-[2rem] p-7 sm:p-8 flex flex-col justify-between transition-transform duration-200 ${
                     isFeatured
                       ? 'bg-[#0B3B24] text-white border-2 border-[#25D366] shadow-[0_24px_60px_rgba(11,59,36,0.22)] lg:-translate-y-2'
-                      : 'bg-[#F8FAF8] text-[#0C261A] border border-[#0B3B24]/16 shadow-[0_10px_30px_rgba(11,59,36,0.05)]'
+                      : 'bg-[#F8FAF8] text-[#0C261A] border-2 border-[#0B3B24]/45 shadow-[0_12px_32px_rgba(11,59,36,0.09)]'
                   }`}
                 >
                   <div>
@@ -941,7 +941,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ settings, onNavigate }) =>
                     {/* Price */}
                     <div
                       className={`mt-6 pt-5 border-t ${
-                        isFeatured ? 'border-white/15' : 'border-[#0B3B24]/12'
+                        isFeatured ? 'border-white/15' : 'border-[#0B3B24]/20'
                       }`}
                     >
                       <div className="flex items-baseline gap-1 tabular-nums">

@@ -120,14 +120,28 @@ export const api = {
       body: JSON.stringify({ whatsapp, accessCode }),
     }),
   clubFeed: () => requestJson<any>('/api/club/feed', { method: 'GET' }, 'member'),
-  clubSaveDailyPost: (text: string, images: string[], linkUrl?: string) =>
+  clubSaveDailyPost: (text: string, images: string[], linkUrl?: string, brandId?: string) =>
     requestJson<{ post: any }>(
       '/api/club/daily-post',
-      { method: 'POST', body: JSON.stringify({ text, images, linkUrl: linkUrl || '' }) },
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          text,
+          images,
+          linkUrl: linkUrl || '',
+          brandId: brandId || '',
+        }),
+      },
       'member'
     ),
-  clubDeleteDailyPost: () =>
-    requestJson<{ ok: boolean }>('/api/club/daily-post', { method: 'DELETE' }, 'member'),
+  clubDeleteDailyPost: (brandId?: string) =>
+    requestJson<{ ok: boolean }>(
+      brandId
+        ? `/api/club/daily-post?brandId=${encodeURIComponent(brandId)}`
+        : '/api/club/daily-post',
+      { method: 'DELETE' },
+      'member'
+    ),
   clubSaveMyBrand: (data: Record<string, unknown>) =>
     requestJson<{ brand: any }>(
       '/api/club/my-brand',
@@ -164,6 +178,24 @@ export const api = {
   adminDeleteMember: (memberId: string) =>
     requestJson<{ ok: boolean }>(
       `/api/admin/members/${encodeURIComponent(memberId)}`,
+      { method: 'DELETE' },
+      'admin'
+    ),
+  adminCreateMemberBrand: (memberId: string, data: Record<string, unknown>) =>
+    requestJson<{ brand: any; member: any }>(
+      `/api/admin/members/${encodeURIComponent(memberId)}/brands`,
+      { method: 'POST', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminUpdateMemberBrand: (memberId: string, brandId: string, data: Record<string, unknown>) =>
+    requestJson<{ brand: any }>(
+      `/api/admin/members/${encodeURIComponent(memberId)}/brands/${encodeURIComponent(brandId)}`,
+      { method: 'PATCH', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminDeleteMemberBrand: (memberId: string, brandId: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/members/${encodeURIComponent(memberId)}/brands/${encodeURIComponent(brandId)}`,
       { method: 'DELETE' },
       'admin'
     ),

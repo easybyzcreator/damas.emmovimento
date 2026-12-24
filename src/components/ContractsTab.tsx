@@ -28,11 +28,13 @@ import {
   BrandProfile,
   CommunitySettings,
   ContractPeriodicity,
+  ContractPlanKey,
   ContractRecord,
   ContractStatus,
   ContractTemplate,
   MemberRecord,
   PreRegistration,
+  StandardContractPlanKey,
 } from '../types';
 import { BrandTheme, getBrandTheme } from '../utils/brandTheme';
 import { api, ApiError } from '../services/apiClient';
@@ -43,6 +45,11 @@ import {
   maskCurrencyBRL,
   normalizeSearchText,
 } from '../utils/brDate';
+import {
+  CONTRACT_PLAN_PRESETS,
+  STANDARD_CONTRACT_PLAN_KEYS,
+  syncExtraBrandClauseInText,
+} from '../utils/contractPlans';
 import { BrazilianDatePicker } from './BrazilianDatePicker';
 import { ContractOfficialDocument } from './ContractOfficialDocument';
 
@@ -130,6 +137,11 @@ interface ContractFormState {
   clientEmail: string;
   clientWhatsapp: string;
   clientAddress: string;
+  planKey: ContractPlanKey;
+  includeExtraBrand: boolean;
+  extraBrandCount: string;
+  extraBrandMonthlyValueMasked: string;
+  extraBrandNotes: string;
   serviceName: string;
   periodicity: ContractPeriodicity;
   periodicityLabel: string;
@@ -171,6 +183,14 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
   const [tplBillingDay, setTplBillingDay] = useState('10');
   const [tplInstructions, setTplInstructions] = useState('');
   const [tplClauses, setTplClauses] = useState('');
+  const [tplPlanClauses, setTplPlanClauses] = useState<Record<StandardContractPlanKey, string>>({
+    comunidade: CONTRACT_PLAN_PRESETS.comunidade.clausesText,
+    comunidade_associado: CONTRACT_PLAN_PRESETS.comunidade_associado.clausesText,
+    somente_associado: CONTRACT_PLAN_PRESETS.somente_associado.clausesText,
+  });
+  const [tplClauseEditorTab, setTplClauseEditorTab] = useState<'geral' | StandardContractPlanKey>(
+    'comunidade'
+  );
   const [savingTemplate, setSavingTemplate] = useState(false);
 
   // List filters
@@ -222,6 +242,14 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
     setTplBillingDay(String(tpl.defaultBillingDay ?? 10));
     setTplInstructions(tpl.activationInstructions || '');
     setTplClauses(tpl.clausesText || '');
+    setTplPlanClauses({
+      comunidade: tpl.planClauses?.comunidade || CONTRACT_PLAN_PRESETS.comunidade.clausesText,
+      comunidade_associado:
+        tpl.planClauses?.comunidade_associado ||
+        CONTRACT_PLAN_PRESETS.comunidade_associado.clausesText,
+      somente_associado:
+        tpl.planClauses?.somente_associado || CONTRACT_PLAN_PRESETS.somente_associado.clausesText,
+    });
   }, []);
 
   const loadContracts = useCallback(async () => {
@@ -295,8 +323,21 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
     return `https://wa.me/?text=${encodeURIComponent(msg)}`;
   };
 
+  const resolveClausesForPlan = useCallback(
+    (planKey: ContractPlanKey, tpl: ContractTemplate | null): string => {
+      if (planKey === 'personalizado') {
+        return tpl?.clausesText || CONTRACT_PLAN_PRESETS.comunidade.clausesText;
+      }
+      return tpl?.planClauses?.[planKey] || CONTRACT_PLAN_PRESETS[planKey].clausesText;
+    },
+    []
+  );
+
   const openCreateModal = () => {
     if (!template) return;
+    const initialPlan: ContractPlanKey = 'comunidade';
+    const preset = CONTRACT_PLAN_PRESETS[initialPlan];
+    const baseClauses = resolveClausesForPlan(initialPlan, template);
     setEditingSigned(false);
     setShowCustomClauses(false);
     setForm({
@@ -314,15 +355,20 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
       clientEmail: '',
       clientWhatsapp: '',
       clientAddress: '',
-      serviceName: template.defaultServiceName,
-      periodicity: template.defaultPeriodicity,
-      periodicityLabel: template.defaultPeriodicityLabel,
-      monthlyValueMasked: numberToMaskedBRL(template.defaultMonthlyValue),
-      setupFeeMasked: numberToMaskedBRL(template.defaultSetupFee),
+      planKey: initialPlan,
+      includeExtraBrand: false,
+      extraBrandCount: '1',
+      extraBrandMonthlyValueMasked: 'R$ 0,00',
+      extraBrandNotes: '',
+      serviceName: preset.serviceName,
+      periodicity: preset.periodicity,
+      periodicityLabel: preset.periodicityLabel,
+      monthlyValueMasked: numberToMaskedBRL(preset.monthlyValue),
+      setupFeeMasked: numberToMaskedBRL(template.defaultSetupFee ?? preset.setupFee),
       billingDay: String(template.defaultBillingDay || 10),
       firstDueDateBr: '',
-      activationInstructions: template.activationInstructions,
-      clausesText: template.clausesText,
+      activationInstructions: preset.activationInstructions || template.activationInstructions,
+      clausesText: baseClauses,
       adminNotes: '',
       status: 'aguardando_assinatura',
     });
@@ -348,6 +394,11 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
       clientEmail: c.clientEmail,
       clientWhatsapp: c.clientWhatsapp ? maskPhoneInput(c.clientWhatsapp) : '',
       clientAddress: c.clientAddress,
+      planKey: c.planKey || 'personalizado',
+      includeExtraBrand: Boolean(c.includeExtraBrand),
+      extraBrandCount: String(c.extraBrandCount || 1),
+      extraBrandMonthlyValueMasked: numberToMaskedBRL(c.extraBrandMonthlyValue ?? 0),
+      extraBrandNotes: c.extraBrandNotes || '',
       serviceName: c.serviceName,
       periodicity: c.periodicity,
       periodicityLabel: c.periodicityLabel,
@@ -361,6 +412,77 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
       status: c.status,
     });
     setModalOpen(true);
+  };
+
+  const handleSelectContractPlan = (nextPlan: ContractPlanKey) => {
+    if (!form) return;
+    const preset = CONTRACT_PLAN_PRESETS[nextPlan];
+    const extraCountNum = Math.max(1, Number(form.extraBrandCount) || 1);
+    const extraValNum = parseMaskedBRL(form.extraBrandMonthlyValueMasked);
+
+    if (nextPlan === 'personalizado') {
+      const baseClauses = resolveClausesForPlan('personalizado', template);
+      setForm({
+        ...form,
+        planKey: 'personalizado',
+        clausesText: syncExtraBrandClauseInText(
+          baseClauses,
+          form.includeExtraBrand,
+          extraCountNum,
+          extraValNum,
+          form.extraBrandNotes
+        ),
+      });
+      return;
+    }
+
+    const planClauses = resolveClausesForPlan(nextPlan, template);
+    setForm({
+      ...form,
+      planKey: nextPlan,
+      serviceName: preset.serviceName,
+      periodicity: preset.periodicity,
+      periodicityLabel: preset.periodicityLabel,
+      monthlyValueMasked: numberToMaskedBRL(preset.monthlyValue),
+      activationInstructions: preset.activationInstructions,
+      clausesText: syncExtraBrandClauseInText(
+        planClauses,
+        form.includeExtraBrand,
+        extraCountNum,
+        extraValNum,
+        form.extraBrandNotes
+      ),
+    });
+  };
+
+  const handleUpdateExtraBrandOption = (
+    nextInclude: boolean,
+    nextCountStr?: string,
+    nextValMasked?: string,
+    nextNotes?: string
+  ) => {
+    if (!form) return;
+    const countStr = nextCountStr !== undefined ? nextCountStr : form.extraBrandCount;
+    const valMasked =
+      nextValMasked !== undefined ? nextValMasked : form.extraBrandMonthlyValueMasked;
+    const notes = nextNotes !== undefined ? nextNotes : form.extraBrandNotes;
+    const countNum = Math.max(1, Math.min(10, Number(countStr) || 1));
+    const valNum = parseMaskedBRL(valMasked);
+
+    setForm({
+      ...form,
+      includeExtraBrand: nextInclude,
+      extraBrandCount: countStr,
+      extraBrandMonthlyValueMasked: valMasked,
+      extraBrandNotes: notes,
+      clausesText: syncExtraBrandClauseInText(
+        form.clausesText,
+        nextInclude,
+        countNum,
+        valNum,
+        notes
+      ),
+    });
   };
 
   const handleQuickFillFromMember = (memberId: string) => {
@@ -414,6 +536,11 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
         defaultBillingDay: Math.min(28, Math.max(1, Number(tplBillingDay) || 10)),
         activationInstructions: tplInstructions.trim(),
         clausesText: tplClauses.trim(),
+        planClauses: {
+          comunidade: tplPlanClauses.comunidade.trim(),
+          comunidade_associado: tplPlanClauses.comunidade_associado.trim(),
+          somente_associado: tplPlanClauses.somente_associado.trim(),
+        },
       };
       const res = await api.adminSaveContractTemplate(payload);
       setTemplate(res.template as ContractTemplate);
@@ -470,6 +597,15 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
               clientEmail: form.clientEmail.trim(),
               clientWhatsapp: form.clientWhatsapp.trim(),
               clientAddress: form.clientAddress.trim(),
+              planKey: form.planKey,
+              includeExtraBrand: form.includeExtraBrand,
+              extraBrandCount: form.includeExtraBrand
+                ? Math.min(10, Math.max(1, Number(form.extraBrandCount) || 1))
+                : 0,
+              extraBrandMonthlyValue: form.includeExtraBrand
+                ? parseMaskedBRL(form.extraBrandMonthlyValueMasked)
+                : 0,
+              extraBrandNotes: form.includeExtraBrand ? form.extraBrandNotes.trim() : '',
               serviceName: form.serviceName.trim(),
               periodicity: form.periodicity,
               periodicityLabel: form.periodicityLabel.trim(),
@@ -505,6 +641,15 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
           clientEmail: form.clientEmail.trim(),
           clientWhatsapp: form.clientWhatsapp.trim(),
           clientAddress: form.clientAddress.trim(),
+          planKey: form.planKey,
+          includeExtraBrand: form.includeExtraBrand,
+          extraBrandCount: form.includeExtraBrand
+            ? Math.min(10, Math.max(1, Number(form.extraBrandCount) || 1))
+            : 0,
+          extraBrandMonthlyValue: form.includeExtraBrand
+            ? parseMaskedBRL(form.extraBrandMonthlyValueMasked)
+            : 0,
+          extraBrandNotes: form.includeExtraBrand ? form.extraBrandNotes.trim() : '',
           serviceName: form.serviceName.trim(),
           periodicity: form.periodicity,
           periodicityLabel: form.periodicityLabel.trim(),
@@ -860,6 +1005,12 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
                           <span>
                             <strong>Plano:</strong> {c.serviceName}
                           </span>
+                          {c.includeExtraBrand && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-700 border border-emerald-500/30">
+                              +{c.extraBrandCount || 1}{' '}
+                              {(c.extraBrandCount || 1) === 1 ? 'marca adicional' : 'marcas adicionais'}
+                            </span>
+                          )}
                           <span>
                             <strong>Mensalidade:</strong> {formatBRL(c.monthlyValue)}
                           </span>
@@ -1181,19 +1332,64 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
               />
             </div>
 
-            <div className="pt-2 border-t space-y-2" style={{ borderColor: theme.primaryBorder }}>
+            <div className="pt-2 border-t space-y-3" style={{ borderColor: theme.primaryBorder }}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="block text-xs font-bold">Cláusulas Contratuais Completas *</label>
+                <label className="block text-xs font-bold">
+                  Cláusulas Contratuais por Plano *
+                </label>
                 <span className="text-[11px] opacity-65">
-                  Dica: deixe uma linha em branco entre cláusulas; linhas começando com CLÁUSULA
-                  ficam em destaque automático.
+                  Cada plano da página de vendas já tem regras próprias (anual vs. recorrente). Edite livremente se quiser.
                 </span>
               </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'comunidade', label: 'Comunidade (Anual)' },
+                    { id: 'comunidade_associado', label: 'Comunidade + Associado (Anual)' },
+                    { id: 'somente_associado', label: 'Somente Associado (Recorrente)' },
+                    { id: 'geral', label: 'Modelo Geral / Personalizado' },
+                  ] as const
+                ).map((tab) => {
+                  const active = tplClauseEditorTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setTplClauseEditorTab(tab.id)}
+                      className="px-3 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer transition-all"
+                      style={
+                        active
+                          ? {
+                              backgroundColor: theme.buttonBg,
+                              color: theme.buttonContrast,
+                              borderColor: theme.buttonBg,
+                            }
+                          : { borderColor: theme.primaryBorder }
+                      }
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
               <textarea
                 rows={14}
                 required
-                value={tplClauses}
-                onChange={(e) => setTplClauses(e.target.value)}
+                value={
+                  tplClauseEditorTab === 'geral'
+                    ? tplClauses
+                    : tplPlanClauses[tplClauseEditorTab]
+                }
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (tplClauseEditorTab === 'geral') {
+                    setTplClauses(val);
+                  } else {
+                    setTplPlanClauses((prev) => ({ ...prev, [tplClauseEditorTab]: val }));
+                  }
+                }}
                 className="w-full px-3.5 py-3 rounded-xl border text-xs sm:text-sm leading-relaxed outline-none"
               />
             </div>
@@ -1409,9 +1605,144 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
 
               {/* Plan & Values */}
               {!editingSigned && (
-                <div className="space-y-3 pt-3 border-t border-slate-200">
-                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                    Plano, Valores & Vencimento (Pronto para Asaas)
+                <div className="space-y-4 pt-3 border-t border-slate-200">
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      01. Assinale o Plano Escolhido pelo Cliente
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {(
+                        [
+                          ...STANDARD_CONTRACT_PLAN_KEYS,
+                          'personalizado',
+                        ] as ContractPlanKey[]
+                      ).map((key) => {
+                        const preset = CONTRACT_PLAN_PRESETS[key];
+                        const selected = form.planKey === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => handleSelectContractPlan(key)}
+                            className={`text-left p-3.5 rounded-2xl border-2 transition-all cursor-pointer flex items-start gap-3 ${
+                              selected
+                                ? 'border-[#0B3B24] bg-[#F2FBF5] shadow-xs'
+                                : 'border-slate-200 bg-white hover:border-slate-300'
+                            }`}
+                          >
+                            <span
+                              className={`mt-0.5 w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
+                                selected
+                                  ? 'bg-[#0B3B24] border-[#0B3B24] text-white'
+                                  : 'border-slate-300 bg-white'
+                              }`}
+                            >
+                              {selected && <Check size={13} strokeWidth={3} />}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs sm:text-sm font-bold text-slate-900 leading-tight">
+                                  {preset.label}
+                                </span>
+                                <span className="text-xs font-extrabold text-[#0B3B24] shrink-0">
+                                  {preset.priceLabel}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">
+                                {preset.periodNote}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Extra Brand Option */}
+                    <div
+                      className={`rounded-2xl border-2 p-3.5 space-y-3 transition-all ${
+                        form.includeExtraBrand
+                          ? 'border-[#15803D] bg-[#F2FBF5]'
+                          : 'border-slate-200 bg-slate-50/70'
+                      }`}
+                    >
+                      <label className="flex items-start gap-3 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={form.includeExtraBrand}
+                          onChange={(e) => handleUpdateExtraBrandOption(e.target.checked)}
+                          className="mt-0.5 w-4 h-4 accent-[#0B3B24] rounded cursor-pointer shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <span className="text-xs sm:text-sm font-bold text-slate-900 block">
+                            Marca adicional cadastrada (cliente com mais de 1 marca no mesmo acesso)
+                          </span>
+                          <span className="text-[11px] text-slate-600 block mt-0.5">
+                            Assinale se a cliente optou por divulgar mais de uma marca. Inclui automaticamente a cláusula adicional no contrato e no PDF (pode deixar o valor em R$ 0,00 se ainda não definido).
+                          </span>
+                        </div>
+                      </label>
+
+                      {form.includeExtraBrand && (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 pl-7">
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-bold text-slate-700">
+                              Qtd. de marcas extras
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={10}
+                              value={form.extraBrandCount}
+                              onChange={(e) =>
+                                handleUpdateExtraBrandOption(true, e.target.value)
+                              }
+                              className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 text-xs font-mono outline-none focus:border-emerald-500"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-bold text-slate-700">
+                              Valor adicional/mês (opcional)
+                            </label>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={form.extraBrandMonthlyValueMasked}
+                              onChange={(e) =>
+                                handleUpdateExtraBrandOption(
+                                  true,
+                                  undefined,
+                                  maskCurrencyBRL(e.target.value) || 'R$ 0,00'
+                                )
+                              }
+                              placeholder="R$ 0,00 (a definir)"
+                              className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 text-xs font-mono font-bold outline-none focus:border-emerald-500"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-bold text-slate-700">
+                              Nome/Obs. da marca extra
+                            </label>
+                            <input
+                              type="text"
+                              value={form.extraBrandNotes}
+                              onChange={(e) =>
+                                handleUpdateExtraBrandOption(true, undefined, undefined, e.target.value)
+                              }
+                              placeholder="Ex.: 2ª marca: Ateliê..."
+                              className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-900 text-xs outline-none focus:border-emerald-500"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <p className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+                      <strong>Cláusulas ajustadas automaticamente:</strong> ao escolher o plano acima (ou marcar marca adicional), o texto jurídico e as instruções de ativação já são atualizados para o modelo correspondente. Você pode conferir ou editar livremente no bloco abaixo.
+                    </p>
+                  </div>
+
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500 pt-1">
+                    02. Valores & Vencimento (Pronto para Asaas)
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
                     <div className="sm:col-span-2 lg:col-span-1 space-y-1">

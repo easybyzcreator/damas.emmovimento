@@ -238,6 +238,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     featured: false,
     notes: '',
   });
+  const [extraBrandModal, setExtraBrandModal] = useState<{
+    member: MemberRecord;
+    editingBrand: BrandProfile | null;
+  } | null>(null);
+  const [savingExtraBrand, setSavingExtraBrand] = useState(false);
+  const [uploadingExtraBrandLogo, setUploadingExtraBrandLogo] = useState(false);
+  const [deletingExtraBrandId, setDeletingExtraBrandId] = useState<string | null>(null);
+  const [extraBrandForm, setExtraBrandForm] = useState({
+    brandName: '',
+    ownerName: '',
+    categoryId: '',
+    servicesSummary: '',
+    keywordsText: '',
+    bio: '',
+    city: '',
+    serviceMode: 'ambos' as ServiceMode,
+    whatsapp: '',
+    instagram: '',
+    website: '',
+    logo: '/icon-512.png',
+    featured: false,
+  });
 
   // Pre-reg filter
   const [preRegFilter, setPreRegFilter] = useState<'all' | 'externo' | 'indicacao'>('all');
@@ -412,13 +434,130 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   // --- Member CRUD helpers ---
-  const brandByMemberId = useMemo(() => {
-    const map = new Map<string, BrandProfile>();
+  const brandsByMemberId = useMemo(() => {
+    const primaryByMember = new Map<string, string>();
+    for (const m of members) {
+      if (m.brandId) primaryByMember.set(m.id, m.brandId);
+    }
+    const map = new Map<string, BrandProfile[]>();
     for (const b of brands) {
-      map.set(b.memberId, b);
+      const list = map.get(b.memberId) || [];
+      list.push(b);
+      map.set(b.memberId, list);
+    }
+    for (const [mId, list] of map.entries()) {
+      const primaryId = primaryByMember.get(mId);
+      list.sort((a, b) => {
+        if (primaryId && a.id === primaryId) return -1;
+        if (primaryId && b.id === primaryId) return 1;
+        return (a.createdAt || 0) - (b.createdAt || 0);
+      });
     }
     return map;
-  }, [brands]);
+  }, [brands, members]);
+
+  const brandByMemberId = useMemo(() => {
+    const map = new Map<string, BrandProfile>();
+    for (const [mId, list] of brandsByMemberId.entries()) {
+      if (list[0]) map.set(mId, list[0]);
+    }
+    return map;
+  }, [brandsByMemberId]);
+
+  const openAddExtraBrandModal = (member: MemberRecord) => {
+    setExtraBrandForm({
+      brandName: '',
+      ownerName: member.name || '',
+      categoryId: categories[0]?.id || '',
+      servicesSummary: '',
+      keywordsText: '',
+      bio: '',
+      city: brandByMemberId.get(member.id)?.city || '',
+      serviceMode: 'ambos',
+      whatsapp: member.whatsapp ? maskPhoneBR(member.whatsapp) : '',
+      instagram: '',
+      website: '',
+      logo: '/icon-512.png',
+      featured: false,
+    });
+    setExtraBrandModal({ member, editingBrand: null });
+  };
+
+  const openEditExtraBrandModal = (member: MemberRecord, brand: BrandProfile) => {
+    setExtraBrandForm({
+      brandName: brand.brandName || '',
+      ownerName: brand.ownerName || member.name || '',
+      categoryId: brand.categoryId || categories[0]?.id || '',
+      servicesSummary: brand.servicesSummary || '',
+      keywordsText: (brand.keywords || []).join(', '),
+      bio: brand.bio || '',
+      city: brand.city || '',
+      serviceMode: brand.serviceMode || 'ambos',
+      whatsapp: brand.whatsapp ? maskPhoneBR(brand.whatsapp) : member.whatsapp ? maskPhoneBR(member.whatsapp) : '',
+      instagram: brand.instagram || '',
+      website: brand.website || '',
+      logo: brand.logo || '/icon-512.png',
+      featured: Boolean(brand.featured),
+    });
+    setExtraBrandModal({ member, editingBrand: brand });
+  };
+
+  const handleSaveExtraBrand = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!extraBrandModal) return;
+    if (!extraBrandForm.brandName.trim()) {
+      toast.error('Informe o nome da marca.');
+      return;
+    }
+    setSavingExtraBrand(true);
+    try {
+      const payload = {
+        brandName: extraBrandForm.brandName.trim(),
+        ownerName: extraBrandForm.ownerName.trim() || extraBrandModal.member.name,
+        categoryId: extraBrandForm.categoryId,
+        servicesSummary: extraBrandForm.servicesSummary.trim(),
+        keywords: extraBrandForm.keywordsText,
+        bio: extraBrandForm.bio.trim(),
+        city: extraBrandForm.city.trim(),
+        serviceMode: extraBrandForm.serviceMode,
+        whatsapp: extraBrandForm.whatsapp.trim() || extraBrandModal.member.whatsapp,
+        instagram: extraBrandForm.instagram.trim(),
+        website: extraBrandForm.website.trim(),
+        logo: extraBrandForm.logo,
+        featured: extraBrandForm.featured,
+      };
+      if (extraBrandModal.editingBrand) {
+        await api.adminUpdateMemberBrand(
+          extraBrandModal.member.id,
+          extraBrandModal.editingBrand.id,
+          payload
+        );
+        toast.success('Marca adicional atualizada!');
+      } else {
+        await api.adminCreateMemberBrand(extraBrandModal.member.id, payload);
+        toast.success('Nova marca vinculada a esta membra! Ela já aparece na Vitrine e no Clube.');
+      }
+      setExtraBrandModal(null);
+      await loadDashboard();
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao salvar marca adicional.');
+    } finally {
+      setSavingExtraBrand(false);
+    }
+  };
+
+  const handleDeleteExtraBrand = async (member: MemberRecord, brand: BrandProfile) => {
+    setDeletingExtraBrandId(brand.id);
+    try {
+      await api.adminDeleteMemberBrand(member.id, brand.id);
+      toast.success(`Marca "${brand.brandName}" removida.`);
+      await loadDashboard();
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao remover marca adicional.');
+    } finally {
+      setDeletingExtraBrandId(null);
+    }
+  };
 
   const openNewMemberModal = () => {
     setEditingMemberId(null);
@@ -821,20 +960,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       if (opportunityFilter === 'sponsor' && !m.opportunities?.interestedSponsor) return false;
 
       if (!q) return true;
-      const brand = brandByMemberId.get(m.id);
+      const memberBrands = brandsByMemberId.get(m.id) || [];
       const hay = normalizeSearchText(
         [
           m.name,
           m.brandName || '',
           m.whatsapp,
           m.accessCode,
-          brand?.categoryName || '',
+          ...memberBrands.map((b) => `${b.brandName} ${b.categoryName || ''}`),
           m.opportunities?.supplierContribution || '',
         ].join(' ')
       );
       return hay.includes(q);
     });
-  }, [members, memberSearch, opportunityFilter, brandByMemberId]);
+  }, [members, memberSearch, opportunityFilter, brandsByMemberId]);
 
   const filteredPreRegs = useMemo(() => {
     if (preRegFilter === 'all') return preRegs;
@@ -1237,7 +1376,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {filteredMembers.map((member) => {
-                  const brand = brandByMemberId.get(member.id);
+                  const memberBrands = brandsByMemberId.get(member.id) || [];
+                  const brand = memberBrands[0];
+                  const extraBrands = memberBrands.slice(1);
                   const clubLink = `${origin}/clube`;
                   const inviteMsg = `Olá ${member.name}! Seu acesso ao Clube Damas em movimento foi liberado!\n\nAcesse: ${clubLink}\nWhatsApp: ${member.whatsapp}\nSeu código individual: ${member.accessCode}\n\n*IMPORTANTE:* Este link e seu código de acesso são pessoais e intransferíveis. *Não compartilhe este acesso com ninguém.*\n\nPor lá você pode atualizar o perfil da sua marca na Vitrine Pública e divulgar até 5 fotos por dia na Vitrine do Dia!`;
                   const waInviteUrl = buildWhatsAppUrl(member.whatsapp, inviteMsg);
@@ -1253,7 +1394,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             style={{ borderColor: theme.primaryBorder }}
                           />
                           <div className="min-w-0">
-                            <h3 className="font-serif font-bold text-base truncate">{member.name}</h3>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h3 className="font-serif font-bold text-base truncate">{member.name}</h3>
+                              {memberBrands.length > 1 && (
+                                <span
+                                  className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider shrink-0"
+                                  style={{ backgroundColor: 'rgba(11, 59, 36, 0.12)', color: '#0B3B24' }}
+                                >
+                                  {memberBrands.length} marcas
+                                </span>
+                              )}
+                            </div>
                             <p className="text-xs font-semibold truncate" style={{ color: theme.primary }}>
                               {brand?.brandName || member.brandName || 'Sem marca definida'}
                             </p>
@@ -1281,6 +1432,68 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           </span>
                         </div>
                       </div>
+
+                      {/* Additional Brands linked to the same WhatsApp / login */}
+                      {extraBrands.length > 0 && (
+                        <div
+                          className="p-2.5 rounded-2xl border space-y-2"
+                          style={{ borderColor: theme.primaryBorder, backgroundColor: theme.primaryTint08 }}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] uppercase font-extrabold tracking-wider opacity-75">
+                              Marcas Adicionais (mesmo acesso)
+                            </span>
+                          </div>
+                          <div className="space-y-1.5">
+                            {extraBrands.map((eb) => (
+                              <div
+                                key={eb.id}
+                                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/85 border border-black/8"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <img
+                                    src={eb.logo || '/icon-192.png'}
+                                    alt={eb.brandName}
+                                    className="w-7 h-7 rounded-lg object-cover border bg-white shrink-0"
+                                  />
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-bold truncate leading-tight">
+                                      {eb.brandName}
+                                    </p>
+                                    <p className="text-[10px] opacity-70 truncate">
+                                      {eb.categoryName || 'Sem categoria'}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditExtraBrandModal(member, eb)}
+                                    className="p-1.5 rounded-lg border text-xs cursor-pointer hover:bg-black/5"
+                                    style={{ borderColor: theme.primaryBorder }}
+                                    title="Editar marca adicional"
+                                  >
+                                    <Edit3 size={12} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={deletingExtraBrandId === eb.id}
+                                    onClick={() => handleDeleteExtraBrand(member, eb)}
+                                    className="p-1.5 rounded-lg border border-red-400/40 text-red-600 text-xs cursor-pointer hover:bg-red-50 disabled:opacity-50"
+                                    title="Remover marca adicional"
+                                  >
+                                    {deletingExtraBrandId === eb.id ? (
+                                      <Loader2 size={12} className="animate-spin" />
+                                    ) : (
+                                      <Trash2 size={12} />
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
                       {/* Access Code Bar */}
                       <div
@@ -1381,7 +1594,21 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         <span className="text-[11px] opacity-65">
                           {member.referredBy ? `Indicada por ${member.referredBy}` : `Desde ${formatDateTimeBR(member.joinedAt)}`}
                         </span>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                          <button
+                            type="button"
+                            onClick={() => openAddExtraBrandModal(member)}
+                            className="px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1 cursor-pointer"
+                            style={{
+                              borderColor: '#15803D',
+                              color: '#0B3B24',
+                              backgroundColor: 'rgba(37, 211, 102, 0.12)',
+                            }}
+                            title="Cadastrar outra marca para esta membra no mesmo WhatsApp"
+                          >
+                            <Plus size={13} />
+                            <span>+ Marca</span>
+                          </button>
                           <button
                             type="button"
                             onClick={() => openEditMemberModal(member)}
@@ -3974,6 +4201,56 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               <span>Destacar marca na página inicial do Site Institucional</span>
             </label>
 
+            {editingMemberId && (() => {
+              const currentMember = members.find((m) => m.id === editingMemberId);
+              if (!currentMember) return null;
+              const extras = (brandsByMemberId.get(editingMemberId) || []).slice(1);
+              return (
+                <div className="rounded-2xl border border-[#0B3B24]/20 bg-[#F4F8F5] p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-[#0C261A]">
+                        Marcas adicionais vinculadas a esta membra ({extras.length})
+                      </p>
+                      <p className="text-[11px] text-[#4B6357]">
+                        Todas usam o mesmo WhatsApp e código de acesso, com Vitrine Pública independente e 1 post/dia por marca no Clube.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMemberModalOpen(false);
+                        openAddExtraBrandModal(currentMember);
+                      }}
+                      className="px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 cursor-pointer bg-[#0B3B24] text-white"
+                    >
+                      <Plus size={13} />
+                      <span>Adicionar outra marca</span>
+                    </button>
+                  </div>
+                  {extras.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {extras.map((eb) => (
+                        <button
+                          key={eb.id}
+                          type="button"
+                          onClick={() => {
+                            setMemberModalOpen(false);
+                            openEditExtraBrandModal(currentMember, eb);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-[#0B3B24]/20 text-xs font-semibold text-[#0C261A] cursor-pointer hover:bg-[#EAF2ED]"
+                        >
+                          <img src={eb.logo || '/icon-192.png'} alt={eb.brandName} className="w-4 h-4 rounded object-cover" />
+                          <span>{eb.brandName}</span>
+                          <Edit3 size={11} className="opacity-60" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -3991,6 +4268,240 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               >
                 {savingMember && <Loader2 size={14} className="animate-spin" />}
                 <span>Salvar</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* ==================== MODAL: ADICIONAR / EDITAR MARCA ADICIONAL ==================== */}
+      {extraBrandModal && (
+        <div className="fixed inset-0 z-[96] flex items-center justify-center p-4 overflow-y-auto">
+          <div
+            onClick={() => setExtraBrandModal(null)}
+            className="fixed inset-0 bg-black/70 backdrop-blur-md"
+          />
+          <form
+            onSubmit={handleSaveExtraBrand}
+            className="admin-light-modal relative w-full max-w-2xl rounded-3xl border shadow-2xl p-6 space-y-4 my-auto max-h-[92vh] overflow-y-auto"
+            style={{ backgroundColor: theme.modalBg, borderColor: theme.primaryBorder, color: theme.text }}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="font-serif font-bold text-xl">
+                  {extraBrandModal.editingBrand ? 'Editar Marca Adicional' : 'Adicionar Outra Marca'}
+                </h3>
+                <p className="text-xs opacity-75 mt-0.5">
+                  Vinculada à membra <strong>{extraBrandModal.member.name}</strong> ({extraBrandModal.member.whatsapp}) · mesmo código de acesso no Clube.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExtraBrandModal(null)}
+                className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-4">
+              <img
+                src={extraBrandForm.logo}
+                alt="Logo da marca adicional"
+                className="w-20 h-20 rounded-2xl object-cover border bg-white shrink-0"
+              />
+              <div className="space-y-1.5">
+                <label
+                  className="inline-flex px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider cursor-pointer items-center gap-2"
+                  style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+                >
+                  {uploadingExtraBrandLogo ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                  <span>Foto / Logo (1080×1080 WebP)</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!f) return;
+                      setUploadingExtraBrandLogo(true);
+                      try {
+                        const res = await compressToSquareWebP1080(f, 175_000);
+                        setExtraBrandForm((prev) => ({ ...prev, logo: res.dataUrl }));
+                        toast.success(`Foto otimizada (${res.sizeKb} KB)!`);
+                      } catch (err: any) {
+                        toast.error(err?.message || 'Erro ao otimizar foto.');
+                      } finally {
+                        setUploadingExtraBrandLogo(false);
+                      }
+                    }}
+                  />
+                </label>
+                <p className="text-[11px] opacity-75">
+                  Prefira logo com fundo branco ou claro (1080×1080).
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-bold mb-1">Nome da Nova Marca / Negócio *</label>
+                <input
+                  type="text"
+                  required
+                  value={extraBrandForm.brandName}
+                  onChange={(e) => setExtraBrandForm({ ...extraBrandForm, brandName: e.target.value })}
+                  placeholder="Ex.: Ateliê Segunda Marca"
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1">Área de Atuação</label>
+                <select
+                  value={extraBrandForm.categoryId}
+                  onChange={(e) => setExtraBrandForm({ ...extraBrandForm, categoryId: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                >
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id} style={{ color: '#111827', backgroundColor: '#ffffff' }}>
+                      {cat.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-bold mb-1">WhatsApp Comercial da Marca</label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={15}
+                  value={extraBrandForm.whatsapp}
+                  onChange={(e) =>
+                    setExtraBrandForm({ ...extraBrandForm, whatsapp: maskPhoneBR(e.target.value) })
+                  }
+                  placeholder="(11) 99999-9999"
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1">Cidade</label>
+                <input
+                  type="text"
+                  value={extraBrandForm.city}
+                  onChange={(e) => setExtraBrandForm({ ...extraBrandForm, city: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1">Resumo dos Serviços / Produtos</label>
+              <input
+                type="text"
+                value={extraBrandForm.servicesSummary}
+                onChange={(e) => setExtraBrandForm({ ...extraBrandForm, servicesSummary: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1">Palavras-chave de Busca (separadas por vírgula)</label>
+              <input
+                type="text"
+                value={extraBrandForm.keywordsText}
+                onChange={(e) => setExtraBrandForm({ ...extraBrandForm, keywordsText: e.target.value })}
+                placeholder="Ex.: consultoria, mentoria, decoração"
+                className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1">Sobre a Marca / Bio</label>
+              <textarea
+                rows={3}
+                value={extraBrandForm.bio}
+                onChange={(e) => setExtraBrandForm({ ...extraBrandForm, bio: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl border text-sm resize-none"
+                style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              <div>
+                <label className="block text-xs font-bold mb-1">Instagram</label>
+                <input
+                  type="text"
+                  value={extraBrandForm.instagram}
+                  onChange={(e) => setExtraBrandForm({ ...extraBrandForm, instagram: e.target.value })}
+                  placeholder="@marca"
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1">Site / Link (opcional)</label>
+                <input
+                  type="text"
+                  value={extraBrandForm.website}
+                  onChange={(e) => setExtraBrandForm({ ...extraBrandForm, website: e.target.value })}
+                  placeholder="https://..."
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold mb-1">Atendimento</label>
+                <select
+                  value={extraBrandForm.serviceMode}
+                  onChange={(e) =>
+                    setExtraBrandForm({ ...extraBrandForm, serviceMode: e.target.value as ServiceMode })
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                >
+                  <option value="ambos" style={{ color: '#111827', backgroundColor: '#ffffff' }}>Presencial e Online</option>
+                  <option value="presencial" style={{ color: '#111827', backgroundColor: '#ffffff' }}>Presencial</option>
+                  <option value="online" style={{ color: '#111827', backgroundColor: '#ffffff' }}>Online</option>
+                </select>
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+              <input
+                type="checkbox"
+                checked={extraBrandForm.featured}
+                onChange={(e) => setExtraBrandForm({ ...extraBrandForm, featured: e.target.checked })}
+              />
+              <span>Destacar marca na página inicial do Site Institucional</span>
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setExtraBrandModal(null)}
+                className="px-5 py-2.5 rounded-xl border text-xs font-bold cursor-pointer"
+                style={{ borderColor: theme.primaryBorder }}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingExtraBrand}
+                className="px-6 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer"
+                style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+              >
+                {savingExtraBrand && <Loader2 size={14} className="animate-spin" />}
+                <span>{extraBrandModal.editingBrand ? 'Salvar Marca' : 'Adicionar Marca'}</span>
               </button>
             </div>
           </form>

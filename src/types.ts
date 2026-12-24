@@ -237,6 +237,7 @@ export interface MemberRecord {
   asaasSubscriptionId?: string;
   asaasInvoiceUrl?: string;
   brandId: string;
+  brandIds?: string[];
   brandName?: string;
   referredBy?: string;
   notes?: string;
@@ -345,11 +346,20 @@ export interface MemberSessionInfo {
   status: MemberStatus;
   subscriptionStatus: SubscriptionStatus;
   brandId: string;
+  brandIds?: string[];
 }
 
 export type ContractStatus = 'aguardando_assinatura' | 'assinado' | 'cancelado';
 
 export type ContractPeriodicity = 'mensal' | 'trimestral' | 'semestral' | 'anual';
+
+export type ContractPlanKey =
+  | 'comunidade'
+  | 'comunidade_associado'
+  | 'somente_associado'
+  | 'personalizado';
+
+export type StandardContractPlanKey = Exclude<ContractPlanKey, 'personalizado'>;
 
 export interface ContractTemplate {
   title: string;
@@ -366,6 +376,7 @@ export interface ContractTemplate {
   defaultBillingDay: number;
   activationInstructions: string;
   clausesText: string;
+  planClauses?: Partial<Record<StandardContractPlanKey, string>>;
   updatedAt: number;
 }
 
@@ -399,6 +410,11 @@ export interface ContractRecord {
   clientWhatsapp: string;
   clientAddress: string;
   // 03. Plano e valores
+  planKey?: ContractPlanKey;
+  includeExtraBrand?: boolean;
+  extraBrandCount?: number;
+  extraBrandMonthlyValue?: number;
+  extraBrandNotes?: string;
   serviceName: string;
   periodicity: ContractPeriodicity;
   periodicityLabel: string;

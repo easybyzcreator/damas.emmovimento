@@ -7,8 +7,11 @@ import {
   XCircle,
   Lock,
   Info,
+  CheckSquare,
+  Square,
 } from 'lucide-react';
 import { ContractRecord } from '../types';
+import { CONTRACT_PLAN_PRESETS, STANDARD_CONTRACT_PLAN_KEYS } from '../utils/contractPlans';
 
 interface ContractOfficialDocumentProps {
   contract: ContractRecord;
@@ -246,13 +249,94 @@ export const ContractOfficialDocument: React.FC<ContractOfficialDocumentProps> =
         </section>
 
         {/* Block 03: Plano e Valores */}
-        <section className="rounded-xl border border-slate-200 bg-slate-50/50 p-5 space-y-3 contract-print-avoid-break">
+        <section className="rounded-xl border border-slate-200 bg-slate-50/50 p-5 space-y-4 contract-print-avoid-break">
           <h2
             className="text-xs font-bold tracking-wider uppercase pb-2.5 border-b border-slate-200"
             style={{ fontFamily: "'Roboto', sans-serif", color: '#6b7c3f' }}
           >
             03. Plano e Valores Contratados
           </h2>
+
+          {/* Selected Plan & Extra Brand Checkboxes */}
+          {(contract.planKey || contract.includeExtraBrand) && (
+            <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Modalidade Assinalada
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                {STANDARD_CONTRACT_PLAN_KEYS.map((key) => {
+                  const preset = CONTRACT_PLAN_PRESETS[key];
+                  const isChecked = contract.planKey === key;
+                  return (
+                    <div
+                      key={key}
+                      className={`flex items-start gap-2 rounded-lg px-2.5 py-2 border ${
+                        isChecked
+                          ? 'border-emerald-600/40 bg-emerald-50/70 text-slate-900'
+                          : 'border-slate-200/80 bg-slate-50/40 text-slate-400'
+                      }`}
+                    >
+                      {isChecked ? (
+                        <CheckSquare size={15} className="text-emerald-700 shrink-0 mt-0.5" />
+                      ) : (
+                        <Square size={15} className="text-slate-300 shrink-0 mt-0.5" />
+                      )}
+                      <div className="min-w-0 leading-snug">
+                        <span className={isChecked ? 'font-bold text-slate-900' : 'font-medium'}>
+                          {preset.label}
+                        </span>
+                        <span className="block text-[11px] opacity-80">
+                          {preset.priceLabel} ·{' '}
+                          {key === 'somente_associado' ? 'Assinatura recorrente' : 'Contrato anual'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {/* Option 4: Marca Adicional Cadastrada */}
+                <div
+                  className={`flex items-start gap-2 rounded-lg px-2.5 py-2 border ${
+                    contract.includeExtraBrand
+                      ? 'border-emerald-600/40 bg-emerald-50/70 text-slate-900'
+                      : 'border-slate-200/80 bg-slate-50/40 text-slate-400'
+                  }`}
+                >
+                  {contract.includeExtraBrand ? (
+                    <CheckSquare size={15} className="text-emerald-700 shrink-0 mt-0.5" />
+                  ) : (
+                    <Square size={15} className="text-slate-300 shrink-0 mt-0.5" />
+                  )}
+                  <div className="min-w-0 leading-snug">
+                    <span
+                      className={
+                        contract.includeExtraBrand ? 'font-bold text-slate-900' : 'font-medium'
+                      }
+                    >
+                      Marca Adicional Cadastrada
+                      {contract.includeExtraBrand
+                        ? ` (+${contract.extraBrandCount || 1} ${
+                            (contract.extraBrandCount || 1) === 1 ? 'marca' : 'marcas'
+                          })`
+                        : ''}
+                    </span>
+                    <span className="block text-[11px] opacity-80">
+                      {contract.includeExtraBrand
+                        ? (contract.extraBrandMonthlyValue || 0) > 0
+                          ? `Adicional de ${formatBRL(contract.extraBrandMonthlyValue || 0)}/mês`
+                          : 'Valor adicional a definir conforme acordo'
+                        : 'Mais de 1 marca no mesmo acesso'}
+                    </span>
+                    {contract.includeExtraBrand && contract.extraBrandNotes && (
+                      <span className="block text-[11px] text-emerald-900/85 mt-0.5">
+                        {contract.extraBrandNotes}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs sm:text-[13px]">
             <div>
@@ -283,6 +367,15 @@ export const ContractOfficialDocument: React.FC<ContractOfficialDocumentProps> =
             {contract.firstDueDateBr && contract.firstDueDateBr.trim() && (
               <span>
                 <strong className="text-slate-700">1º Vencimento:</strong> {contract.firstDueDateBr}
+              </span>
+            )}
+            {contract.includeExtraBrand && (
+              <span>
+                <strong className="text-slate-700">Marcas Adicionais:</strong> +
+                {contract.extraBrandCount || 1}{' '}
+                {(contract.extraBrandMonthlyValue || 0) > 0
+                  ? `(${formatBRL(contract.extraBrandMonthlyValue || 0)}/mês)`
+                  : '(valor a definir)'}
               </span>
             )}
           </div>

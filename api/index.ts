@@ -68,6 +68,7 @@ interface MemberRecord {
   asaasSubscriptionId?: string;
   asaasInvoiceUrl?: string;
   brandId: string;
+  brandIds?: string[];
   brandName?: string;
   referredBy?: string;
   notes?: string;
@@ -196,6 +197,12 @@ interface CommissionPayoutRecord {
 
 type ContractStatus = 'aguardando_assinatura' | 'assinado' | 'cancelado';
 type ContractPeriodicity = 'mensal' | 'trimestral' | 'semestral' | 'anual';
+type ContractPlanKey =
+  | 'comunidade'
+  | 'comunidade_associado'
+  | 'somente_associado'
+  | 'personalizado';
+type StandardContractPlanKey = Exclude<ContractPlanKey, 'personalizado'>;
 
 interface ContractTemplate {
   title: string;
@@ -212,6 +219,7 @@ interface ContractTemplate {
   defaultBillingDay: number;
   activationInstructions: string;
   clausesText: string;
+  planClauses?: Partial<Record<StandardContractPlanKey, string>>;
   updatedAt: number;
 }
 
@@ -242,6 +250,11 @@ interface ContractRecord {
   clientEmail: string;
   clientWhatsapp: string;
   clientAddress: string;
+  planKey?: ContractPlanKey;
+  includeExtraBrand?: boolean;
+  extraBrandCount?: number;
+  extraBrandMonthlyValue?: number;
+  extraBrandNotes?: string;
   serviceName: string;
   periodicity: ContractPeriodicity;
   periodicityLabel: string;
@@ -469,6 +482,50 @@ function sanitizeContractPeriodicity(raw: unknown): ContractPeriodicity {
   const val = String(raw || '').trim().toLowerCase();
   if (val === 'trimestral' || val === 'semestral' || val === 'anual') return val;
   return 'mensal';
+}
+
+function sanitizeContractPlanKey(raw: unknown): ContractPlanKey | undefined {
+  const val = String(raw || '').trim().toLowerCase();
+  if (
+    val === 'comunidade' ||
+    val === 'comunidade_associado' ||
+    val === 'somente_associado' ||
+    val === 'personalizado'
+  ) {
+    return val;
+  }
+  return undefined;
+}
+
+function sanitizePlanClauses(
+  raw: unknown
+): Partial<Record<StandardContractPlanKey, string>> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Record<string, unknown>;
+  const out: Partial<Record<StandardContractPlanKey, string>> = {};
+  const keys: StandardContractPlanKey[] = [
+    'comunidade',
+    'comunidade_associado',
+    'somente_associado',
+  ];
+  for (const k of keys) {
+    if (typeof obj[k] === 'string' && obj[k].trim()) {
+      out[k] = cleanString(obj[k], 30000);
+    }
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function getDailyPostIdForBrand(
+  memberId: string,
+  primaryBrandId: string,
+  targetBrandId: string
+): string {
+  if (!targetBrandId || targetBrandId === primaryBrandId) {
+    return `daily_${memberId}`;
+  }
+  const safeBrand = targetBrandId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
+  return `daily_${memberId}_${safeBrand}`;
 }
 
 function buildContractSlug(clientName: string): string {
@@ -1309,14 +1366,48 @@ export function createApiApp(): Express {
   // EXCLUSIVE MEMBERS CLUB ROUTES (/api/club/*)
   // ===========================================================================
 
+  async function getOwnedBrandsForMember(member: MemberRecord): Promise<BrandProfile[]> {
+    const ownedSnap = await getDocs(
+      query(collection(db, 'marcas'), where('memberId', '==', member.id))
+    );
+    const byId = new Map<string, BrandProfile>();
+    for (const d of ownedSnap.docs) {
+      byId.set(d.id, { id: d.id, ...(d.data() as Omit<BrandProfile, 'id'>) });
+    }
+    if (member.brandId && !byId.has(member.brandId)) {
+      const primarySnap = await getDoc(doc(db, 'marcas', member.brandId)).catch(() => null);
+      if (primarySnap?.exists()) {
+        byId.set(primarySnap.id, {
+          id: primarySnap.id,
+          ...(primarySnap.data() as Omit<BrandProfile, 'id'>),
+        });
+      }
+    }
+    const list = Array.from(byId.values());
+    list.sort((a, b) => {
+      if (a.id === member.brandId) return -1;
+      if (b.id === member.brandId) return 1;
+      return (a.createdAt || 0) - (b.createdAt || 0);
+    });
+    return list;
+  }
+
+  async function syncAllMemberBrandsActive(member: MemberRecord, active: boolean, now: number) {
+    const owned = await getOwnedBrandsForMember(member);
+    await Promise.all(
+      owned.map((b) =>
+        updateDoc(doc(db, 'marcas', b.id), { active, updatedAt: now }).catch(() => undefined)
+      )
+    );
+  }
+
   app.get('/api/club/feed', requireMember, async (req: AuthedRequest, res) => {
     try {
       const member = req.memberDoc!;
-      const [dailyPosts, eventsSnap, interestsSnap, brandSnap, allBrandsSnap] = await Promise.all([
+      const [dailyPosts, eventsSnap, interestsSnap, allBrandsSnap] = await Promise.all([
         getActiveDailyPostsAndCleanup(),
         getDocs(collection(db, 'eventos')),
         getDocs(collection(db, 'eventos_interesses')),
-        member.brandId ? getDoc(doc(db, 'marcas', member.brandId)) : Promise.resolve(null),
         getDocs(collection(db, 'marcas')),
       ]);
 
@@ -1344,15 +1435,28 @@ export function createApiApp(): Express {
         .filter((ev) => ev.active)
         .sort((a, b) => b.createdAt - a.createdAt);
 
-      const myBrand: BrandProfile | null =
-        brandSnap && brandSnap.exists()
-          ? ({ id: brandSnap.id, ...(brandSnap.data() as Omit<BrandProfile, 'id'>) } as BrandProfile)
-          : null;
+      const allBrands: BrandProfile[] = allBrandsSnap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<BrandProfile, 'id'>),
+      }));
 
-      const myDailyPost = dailyPosts.find((p) => p.memberId === member.id) || null;
+      const myBrands = allBrands
+        .filter((b) => b.memberId === member.id || (member.brandId && b.id === member.brandId))
+        .sort((a, b) => {
+          if (a.id === member.brandId) return -1;
+          if (b.id === member.brandId) return 1;
+          return (a.createdAt || 0) - (b.createdAt || 0);
+        });
 
-      const directoryBrands: BrandProfile[] = allBrandsSnap.docs
-        .map((d) => ({ id: d.id, ...(d.data() as Omit<BrandProfile, 'id'>) }))
+      const myBrand: BrandProfile | null = myBrands[0] || null;
+
+      const myDailyPosts = dailyPosts.filter((p) => p.memberId === member.id);
+      const myDailyPost =
+        myDailyPosts.find((p) => p.brandId === member.brandId || p.id === `daily_${member.id}`) ||
+        myDailyPosts[0] ||
+        null;
+
+      const directoryBrands: BrandProfile[] = allBrands
         .filter((b) => b.active)
         .sort((a, b) => a.brandName.localeCompare(b.brandName, 'pt-BR'));
 
@@ -1364,10 +1468,13 @@ export function createApiApp(): Express {
           status: member.status,
           subscriptionStatus: member.subscriptionStatus,
           brandId: member.brandId,
+          brandIds: myBrands.map((b) => b.id),
         },
         myBrand,
+        myBrands,
         myOpportunities: member.opportunities || null,
         myDailyPost,
+        myDailyPosts,
         dailyPosts,
         events,
         directoryBrands,
@@ -1383,6 +1490,7 @@ export function createApiApp(): Express {
       const member = req.memberDoc!;
       const text = cleanString(req.body?.text, 1500);
       const linkUrl = sanitizeExternalUrl(cleanString(req.body?.linkUrl, 300));
+      const requestedBrandId = cleanString(req.body?.brandId, 120);
       const rawImages = Array.isArray(req.body?.images) ? req.body.images : [];
 
       if (rawImages.length > 5) {
@@ -1410,10 +1518,21 @@ export function createApiApp(): Express {
         });
       }
 
-      const brandSnap = member.brandId ? await getDoc(doc(db, 'marcas', member.brandId)) : null;
-      const brand = brandSnap && brandSnap.exists() ? (brandSnap.data() as BrandProfile) : null;
+      const ownedBrands = await getOwnedBrandsForMember(member);
+      let brand: BrandProfile | null = null;
+      if (requestedBrandId) {
+        brand = ownedBrands.find((b) => b.id === requestedBrandId) || null;
+        if (!brand) {
+          return res.status(403).json({
+            error: 'Você não tem permissão para publicar por esta marca.',
+          });
+        }
+      } else {
+        brand = ownedBrands[0] || null;
+      }
 
-      const postId = `daily_${member.id}`;
+      const targetBrandId = brand?.id || member.brandId || '';
+      const postId = getDailyPostIdForBrand(member.id, member.brandId || '', targetBrandId);
       const existingSnap = await getDoc(doc(db, 'vitrine_diaria', postId));
       const now = Date.now();
 
@@ -1431,7 +1550,7 @@ export function createApiApp(): Express {
       const post: DailyShowcasePost = {
         id: postId,
         memberId: member.id,
-        brandId: member.brandId || '',
+        brandId: targetBrandId,
         brandName: brand?.brandName || member.brandName || member.name,
         ownerName: brand?.ownerName || member.name,
         categoryName: brand?.categoryName || 'Comunidade',
@@ -1456,7 +1575,22 @@ export function createApiApp(): Express {
   app.delete('/api/club/daily-post', requireMember, async (req: AuthedRequest, res) => {
     try {
       const member = req.memberDoc!;
-      const postId = `daily_${member.id}`;
+      const requestedBrandId = cleanString(
+        (req.query?.brandId as string) || req.body?.brandId,
+        120
+      );
+      let targetBrandId = member.brandId || '';
+      if (requestedBrandId) {
+        const ownedBrands = await getOwnedBrandsForMember(member);
+        const found = ownedBrands.find((b) => b.id === requestedBrandId);
+        if (!found) {
+          return res.status(403).json({
+            error: 'Você não tem permissão para remover a publicação desta marca.',
+          });
+        }
+        targetBrandId = found.id;
+      }
+      const postId = getDailyPostIdForBrand(member.id, member.brandId || '', targetBrandId);
       await deleteDoc(doc(db, 'vitrine_diaria', postId));
       return res.json({ ok: true });
     } catch (err) {
@@ -1468,7 +1602,20 @@ export function createApiApp(): Express {
   app.put('/api/club/my-brand', requireMember, async (req: AuthedRequest, res) => {
     try {
       const member = req.memberDoc!;
-      const brandId = member.brandId || `brand_${member.id}`;
+      const requestedBrandId = cleanString(req.body?.brandId, 120);
+      const primaryBrandId = member.brandId || `brand_${member.id}`;
+      let brandId = primaryBrandId;
+
+      if (requestedBrandId && requestedBrandId !== primaryBrandId) {
+        const ownedBrands = await getOwnedBrandsForMember(member);
+        const found = ownedBrands.find((b) => b.id === requestedBrandId);
+        if (!found) {
+          return res.status(403).json({
+            error: 'Você não tem permissão para editar esta marca.',
+          });
+        }
+        brandId = found.id;
+      }
 
       const brandName = cleanString(req.body?.brandName, 100);
       const ownerName = cleanString(req.body?.ownerName, 100) || member.name;
@@ -1529,18 +1676,18 @@ export function createApiApp(): Express {
 
       const rawOpp = req.body?.opportunities;
       const memberUpdate: Record<string, any> = {
-        brandId,
-        brandName,
         updatedAt: now,
       };
+      if (brandId === primaryBrandId) {
+        memberUpdate.brandId = brandId;
+        memberUpdate.brandName = brandName;
+      }
       if (rawOpp && typeof rawOpp === 'object') {
         const interestedSupplierAssociado = Boolean(rawOpp.interestedSupplierAssociado);
         memberUpdate.opportunities = {
           interestedLivesPodcasts: Boolean(rawOpp.interestedLivesPodcasts),
           interestedSupplierAssociado,
-          supplierContribution: interestedSupplierAssociado
-            ? cleanString(rawOpp.supplierContribution, 1000)
-            : cleanString(rawOpp.supplierContribution, 1000),
+          supplierContribution: cleanString(rawOpp.supplierContribution, 1000),
           interestedInPersonEvents: Boolean(rawOpp.interestedInPersonEvents),
           interestedSponsor: Boolean(rawOpp.interestedSponsor),
           updatedAt: now,
@@ -1549,7 +1696,10 @@ export function createApiApp(): Express {
 
       await updateDoc(doc(db, 'membros', member.id), memberUpdate);
 
-      return res.json({ brand: updatedBrand, opportunities: memberUpdate.opportunities || member.opportunities || null });
+      return res.json({
+        brand: updatedBrand,
+        opportunities: memberUpdate.opportunities || member.opportunities || null,
+      });
     } catch (err) {
       console.error('[club/my-brand] error:', err);
       return res.status(500).json({ error: 'Erro ao salvar os dados da sua marca.' });
@@ -1838,6 +1988,7 @@ export function createApiApp(): Express {
         subscriptionStatus,
         asaasInvoiceUrl,
         brandId,
+        brandIds: [brandId],
         brandName,
         referredBy,
         notes,
@@ -2035,6 +2186,21 @@ export function createApiApp(): Express {
 
       await setDoc(brandRef, stripUndefined(updatedBrand));
 
+      // Keep any secondary brands' active status synced with the member's access status
+      if (nextStatus !== current.status) {
+        const ownedBrands = await getOwnedBrandsForMember(updatedMember);
+        await Promise.all(
+          ownedBrands
+            .filter((b) => b.id !== brandId)
+            .map((b) =>
+              updateDoc(doc(db, 'marcas', b.id), {
+                active: nextStatus === 'ativo',
+                updatedAt: now,
+              }).catch(() => undefined)
+            )
+        );
+      }
+
       return res.json({ member: updatedMember, brand: updatedBrand });
     } catch (err) {
       console.error('[admin/members PATCH] error:', err);
@@ -2042,16 +2208,243 @@ export function createApiApp(): Express {
     }
   });
 
+  app.post('/api/admin/members/:memberId/brands', requireAdmin, async (req, res) => {
+    try {
+      const memberId = cleanString(req.params.memberId, 100);
+      const memberRef = doc(db, 'membros', memberId);
+      const memberSnap = await getDoc(memberRef);
+      if (!memberSnap.exists()) {
+        return res.status(404).json({ error: 'Membra não encontrada.' });
+      }
+      const memberData = { id: memberSnap.id, ...(memberSnap.data() as Omit<MemberRecord, 'id'>) };
+
+      const brandName = cleanString(req.body?.brandName, 100);
+      if (!brandName) {
+        return res.status(400).json({ error: 'Informe o nome da nova marca.' });
+      }
+
+      const categoryId = cleanString(req.body?.categoryId, 80);
+      let categoryName = 'Outros';
+      if (categoryId) {
+        const catSnap = await getDoc(doc(db, 'categorias', categoryId));
+        if (catSnap.exists()) {
+          categoryName = String(catSnap.data()?.title || 'Outros');
+        }
+      }
+
+      const serviceModeRaw = cleanString(req.body?.serviceMode, 20);
+      const serviceMode: ServiceMode =
+        serviceModeRaw === 'presencial' || serviceModeRaw === 'online' || serviceModeRaw === 'ambos'
+          ? serviceModeRaw
+          : 'ambos';
+
+      const now = Date.now();
+      const brandId = generateId('brand');
+      const newBrand: BrandProfile = {
+        id: brandId,
+        memberId,
+        brandName,
+        ownerName: cleanString(req.body?.ownerName, 100) || memberData.name,
+        categoryId,
+        categoryName,
+        bio: cleanString(req.body?.bio, 1200),
+        keywords: cleanKeywords(req.body?.keywords),
+        servicesSummary: cleanString(req.body?.servicesSummary, 300),
+        city: cleanString(req.body?.city, 80),
+        serviceMode,
+        whatsapp: cleanString(req.body?.whatsapp, 30) || memberData.whatsapp,
+        instagram: cleanString(req.body?.instagram, 120),
+        website: sanitizeExternalUrl(cleanString(req.body?.website, 200)),
+        logo: cleanImageValue(req.body?.logo, 200_000) || '/icon-512.png',
+        active: memberData.status === 'ativo',
+        featured: Boolean(req.body?.featured),
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const existingIds = Array.isArray(memberData.brandIds)
+        ? memberData.brandIds
+        : memberData.brandId
+          ? [memberData.brandId]
+          : [];
+      const nextBrandIds = Array.from(new Set([...existingIds, brandId]));
+
+      await Promise.all([
+        setDoc(doc(db, 'marcas', brandId), stripUndefined(newBrand)),
+        updateDoc(memberRef, { brandIds: nextBrandIds, updatedAt: now }),
+      ]);
+
+      return res.status(201).json({
+        brand: newBrand,
+        member: { ...memberData, brandIds: nextBrandIds, updatedAt: now },
+      });
+    } catch (err) {
+      console.error('[admin/members/:memberId/brands POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao adicionar marca para esta membra.' });
+    }
+  });
+
+  app.patch('/api/admin/members/:memberId/brands/:brandId', requireAdmin, async (req, res) => {
+    try {
+      const memberId = cleanString(req.params.memberId, 100);
+      const brandId = cleanString(req.params.brandId, 120);
+      const brandRef = doc(db, 'marcas', brandId);
+      const [memberSnap, brandSnap] = await Promise.all([
+        getDoc(doc(db, 'membros', memberId)),
+        getDoc(brandRef),
+      ]);
+      if (!memberSnap.exists()) {
+        return res.status(404).json({ error: 'Membra não encontrada.' });
+      }
+      if (!brandSnap.exists()) {
+        return res.status(404).json({ error: 'Marca não encontrada.' });
+      }
+      const existingBrand = brandSnap.data() as BrandProfile;
+      if (existingBrand.memberId !== memberId) {
+        return res.status(403).json({ error: 'Esta marca não pertence a esta membra.' });
+      }
+
+      const nextBrandName =
+        req.body?.brandName !== undefined
+          ? cleanString(req.body.brandName, 100)
+          : existingBrand.brandName;
+      if (!nextBrandName) {
+        return res.status(400).json({ error: 'Informe o nome da marca.' });
+      }
+
+      const categoryId =
+        req.body?.categoryId !== undefined
+          ? cleanString(req.body.categoryId, 80)
+          : existingBrand.categoryId || '';
+      let categoryName = existingBrand.categoryName || 'Outros';
+      if (categoryId) {
+        const catSnap = await getDoc(doc(db, 'categorias', categoryId));
+        if (catSnap.exists()) {
+          categoryName = String(catSnap.data()?.title || 'Outros');
+        }
+      }
+
+      const now = Date.now();
+      const updatedBrand: BrandProfile = {
+        ...existingBrand,
+        id: brandId,
+        memberId,
+        brandName: nextBrandName,
+        ownerName:
+          req.body?.ownerName !== undefined
+            ? cleanString(req.body.ownerName, 100) || existingBrand.ownerName
+            : existingBrand.ownerName,
+        categoryId,
+        categoryName,
+        bio: req.body?.bio !== undefined ? cleanString(req.body.bio, 1200) : existingBrand.bio || '',
+        keywords:
+          req.body?.keywords !== undefined
+            ? cleanKeywords(req.body.keywords)
+            : existingBrand.keywords || [],
+        servicesSummary:
+          req.body?.servicesSummary !== undefined
+            ? cleanString(req.body.servicesSummary, 300)
+            : existingBrand.servicesSummary || '',
+        city: req.body?.city !== undefined ? cleanString(req.body.city, 80) : existingBrand.city || '',
+        serviceMode:
+          req.body?.serviceMode === 'presencial' ||
+          req.body?.serviceMode === 'online' ||
+          req.body?.serviceMode === 'ambos'
+            ? req.body.serviceMode
+            : existingBrand.serviceMode || 'ambos',
+        whatsapp:
+          req.body?.whatsapp !== undefined
+            ? cleanString(req.body.whatsapp, 30) || existingBrand.whatsapp
+            : existingBrand.whatsapp,
+        instagram:
+          req.body?.instagram !== undefined
+            ? cleanString(req.body.instagram, 120)
+            : existingBrand.instagram || '',
+        website:
+          req.body?.website !== undefined
+            ? sanitizeExternalUrl(cleanString(req.body.website, 200))
+            : existingBrand.website || '',
+        logo:
+          req.body?.logo !== undefined
+            ? cleanImageValue(req.body.logo, 200_000) || existingBrand.logo || '/icon-512.png'
+            : existingBrand.logo || '/icon-512.png',
+        active:
+          req.body?.brandActive !== undefined ? Boolean(req.body.brandActive) : existingBrand.active,
+        featured:
+          req.body?.featured !== undefined ? Boolean(req.body.featured) : existingBrand.featured || false,
+        updatedAt: now,
+      };
+
+      await setDoc(brandRef, stripUndefined(updatedBrand));
+      return res.json({ brand: updatedBrand });
+    } catch (err) {
+      console.error('[admin/members/:memberId/brands/:brandId PATCH] error:', err);
+      return res.status(500).json({ error: 'Erro ao atualizar marca adicional.' });
+    }
+  });
+
+  app.delete('/api/admin/members/:memberId/brands/:brandId', requireAdmin, async (req, res) => {
+    try {
+      const memberId = cleanString(req.params.memberId, 100);
+      const brandId = cleanString(req.params.brandId, 120);
+      const memberRef = doc(db, 'membros', memberId);
+      const [memberSnap, brandSnap] = await Promise.all([
+        getDoc(memberRef),
+        getDoc(doc(db, 'marcas', brandId)),
+      ]);
+      if (!memberSnap.exists()) {
+        return res.status(404).json({ error: 'Membra não encontrada.' });
+      }
+      const memberData = memberSnap.data() as Omit<MemberRecord, 'id'>;
+      if (memberData.brandId === brandId) {
+        return res.status(400).json({
+          error: 'Não é possível remover a marca principal aqui. Edite os dados dela ou exclua o cadastro da membra.',
+        });
+      }
+      if (!brandSnap.exists() || brandSnap.data()?.memberId !== memberId) {
+        return res.status(404).json({ error: 'Marca adicional não encontrada.' });
+      }
+
+      const nextBrandIds = (Array.isArray(memberData.brandIds) ? memberData.brandIds : []).filter(
+        (id) => id !== brandId
+      );
+      const postId = getDailyPostIdForBrand(memberId, memberData.brandId || '', brandId);
+
+      await Promise.all([
+        deleteDoc(doc(db, 'marcas', brandId)),
+        deleteDoc(doc(db, 'vitrine_diaria', postId)).catch(() => undefined),
+        updateDoc(memberRef, { brandIds: nextBrandIds, updatedAt: Date.now() }),
+      ]);
+
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/members/:memberId/brands/:brandId DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao excluir marca adicional.' });
+    }
+  });
+
   app.delete('/api/admin/members/:memberId', requireAdmin, async (req, res) => {
     try {
       const memberId = cleanString(req.params.memberId, 100);
       const memberSnap = await getDoc(doc(db, 'membros', memberId));
-      const brandId = memberSnap.exists() ? String(memberSnap.data()?.brandId || '') : '';
+      const memberData = memberSnap.exists()
+        ? ({ id: memberSnap.id, ...(memberSnap.data() as Omit<MemberRecord, 'id'>) } as MemberRecord)
+        : null;
+      const ownedBrands = memberData ? await getOwnedBrandsForMember(memberData) : [];
+      const brandDeletes = ownedBrands.map((b) =>
+        deleteDoc(doc(db, 'marcas', b.id)).catch(() => undefined)
+      );
+      const postDeletes = ownedBrands.map((b) =>
+        deleteDoc(
+          doc(db, 'vitrine_diaria', getDailyPostIdForBrand(memberId, memberData?.brandId || '', b.id))
+        ).catch(() => undefined)
+      );
 
       await Promise.all([
         deleteDoc(doc(db, 'membros', memberId)),
-        brandId ? deleteDoc(doc(db, 'marcas', brandId)).catch(() => undefined) : Promise.resolve(),
         deleteDoc(doc(db, 'vitrine_diaria', `daily_${memberId}`)).catch(() => undefined),
+        ...brandDeletes,
+        ...postDeletes,
       ]);
 
       return res.json({ ok: true });
@@ -2301,11 +2694,8 @@ export function createApiApp(): Express {
       }
 
       await updateDoc(memberRef, memberPatch);
-      if (markMemberPaid && memberData.brandId) {
-        await updateDoc(doc(db, 'marcas', memberData.brandId), {
-          active: true,
-          updatedAt: now,
-        }).catch(() => undefined);
+      if (markMemberPaid) {
+        await syncAllMemberBrandsActive({ id: memberId, ...memberData }, true, now);
       }
 
       return res.status(201).json({ payment: newPayment });
@@ -3065,11 +3455,7 @@ export function createApiApp(): Express {
           payments: nextPayments,
           updatedAt: now,
         });
-        if (member.brandId) {
-          await updateDoc(doc(db, 'marcas', member.brandId), { active: true, updatedAt: now }).catch(
-            () => undefined
-          );
-        }
+        await syncAllMemberBrandsActive({ ...member, id: matched.id }, true, now);
       } else if (event === 'PAYMENT_OVERDUE') {
         await updateDoc(doc(db, 'membros', matched.id), {
           status: 'inadimplente',
@@ -3077,12 +3463,7 @@ export function createApiApp(): Express {
           asaasInvoiceUrl: invoiceUrl || member.asaasInvoiceUrl || '',
           updatedAt: now,
         });
-        if (member.brandId) {
-          await updateDoc(doc(db, 'marcas', member.brandId), {
-            active: false,
-            updatedAt: now,
-          }).catch(() => undefined);
-        }
+        await syncAllMemberBrandsActive({ ...member, id: matched.id }, false, now);
       }
 
       return res.json({ received: true, matched: true });
@@ -3322,7 +3703,7 @@ export function createApiApp(): Express {
       const setupRaw = Number(body.defaultSetupFee);
       const dayRaw = Number(body.defaultBillingDay);
 
-      const nextTemplate: ContractTemplate = {
+      const nextTemplate: ContractTemplate = stripUndefined({
         title: cleanString(body.title ?? current.title, 200) || DEFAULT_CONTRACT_TEMPLATE.title,
         contractorName: cleanString(body.contractorName ?? current.contractorName, 140),
         contractorBrand: cleanString(body.contractorBrand ?? current.contractorBrand, 140),
@@ -3337,8 +3718,12 @@ export function createApiApp(): Express {
         defaultBillingDay: Number.isFinite(dayRaw) ? Math.min(28, Math.max(1, Math.round(dayRaw))) : current.defaultBillingDay,
         activationInstructions: cleanString(body.activationInstructions ?? current.activationInstructions, 8000),
         clausesText: cleanString(body.clausesText ?? current.clausesText, 30000),
+        planClauses:
+          body.planClauses !== undefined
+            ? sanitizePlanClauses(body.planClauses)
+            : current.planClauses,
         updatedAt: Date.now(),
-      };
+      });
 
       await setDoc(doc(db, 'eventos_interesses', CONTRACT_TEMPLATE_DOC_ID), nextTemplate);
       return res.json({ template: nextTemplate });
@@ -3360,6 +3745,9 @@ export function createApiApp(): Express {
       const monthlyRaw = Number(body.monthlyValue);
       const setupRaw = Number(body.setupFee);
       const dayRaw = Number(body.billingDay);
+      const extraCountRaw = Number(body.extraBrandCount);
+      const extraValRaw = Number(body.extraBrandMonthlyValue);
+      const includeExtraBrand = Boolean(body.includeExtraBrand);
       const now = Date.now();
       const id = generateId('ctr');
       const slug = buildContractSlug(clientName);
@@ -3381,6 +3769,21 @@ export function createApiApp(): Express {
         clientEmail: cleanString(body.clientEmail, 160),
         clientWhatsapp: cleanString(body.clientWhatsapp, 30),
         clientAddress: cleanString(body.clientAddress, 240),
+        planKey: sanitizeContractPlanKey(body.planKey),
+        includeExtraBrand,
+        extraBrandCount: includeExtraBrand
+          ? Number.isFinite(extraCountRaw)
+            ? Math.min(10, Math.max(1, Math.round(extraCountRaw)))
+            : 1
+          : undefined,
+        extraBrandMonthlyValue: includeExtraBrand
+          ? Number.isFinite(extraValRaw) && extraValRaw >= 0
+            ? roundMoney(extraValRaw)
+            : 0
+          : undefined,
+        extraBrandNotes: includeExtraBrand
+          ? cleanString(body.extraBrandNotes, 200) || undefined
+          : undefined,
         serviceName: cleanString(body.serviceName, 180) || template.defaultServiceName,
         periodicity: sanitizeContractPeriodicity(body.periodicity || template.defaultPeriodicity),
         periodicityLabel: cleanString(body.periodicityLabel, 80) || template.defaultPeriodicityLabel,
@@ -3445,6 +3848,16 @@ export function createApiApp(): Express {
       const monthlyRaw = body.monthlyValue !== undefined ? Number(body.monthlyValue) : existing.monthlyValue;
       const setupRaw = body.setupFee !== undefined ? Number(body.setupFee) : existing.setupFee;
       const dayRaw = body.billingDay !== undefined ? Number(body.billingDay) : existing.billingDay;
+      const includeExtraBrand =
+        body.includeExtraBrand !== undefined
+          ? Boolean(body.includeExtraBrand)
+          : Boolean(existing.includeExtraBrand);
+      const extraCountRaw =
+        body.extraBrandCount !== undefined ? Number(body.extraBrandCount) : existing.extraBrandCount;
+      const extraValRaw =
+        body.extraBrandMonthlyValue !== undefined
+          ? Number(body.extraBrandMonthlyValue)
+          : existing.extraBrandMonthlyValue;
       const allowedStatus: ContractStatus =
         body.status === 'cancelado' || body.status === 'aguardando_assinatura'
           ? body.status
@@ -3466,6 +3879,23 @@ export function createApiApp(): Express {
         clientEmail: body.clientEmail !== undefined ? cleanString(body.clientEmail, 160) : existing.clientEmail,
         clientWhatsapp: body.clientWhatsapp !== undefined ? cleanString(body.clientWhatsapp, 30) : existing.clientWhatsapp,
         clientAddress: body.clientAddress !== undefined ? cleanString(body.clientAddress, 240) : existing.clientAddress,
+        planKey: body.planKey !== undefined ? sanitizeContractPlanKey(body.planKey) : existing.planKey,
+        includeExtraBrand,
+        extraBrandCount: includeExtraBrand
+          ? Number.isFinite(extraCountRaw)
+            ? Math.min(10, Math.max(1, Math.round(extraCountRaw as number)))
+            : 1
+          : undefined,
+        extraBrandMonthlyValue: includeExtraBrand
+          ? Number.isFinite(extraValRaw) && (extraValRaw as number) >= 0
+            ? roundMoney(extraValRaw as number)
+            : 0
+          : undefined,
+        extraBrandNotes: includeExtraBrand
+          ? body.extraBrandNotes !== undefined
+            ? cleanString(body.extraBrandNotes, 200) || undefined
+            : existing.extraBrandNotes
+          : undefined,
         serviceName: body.serviceName !== undefined ? cleanString(body.serviceName, 180) : existing.serviceName,
         periodicity: body.periodicity !== undefined ? sanitizeContractPeriodicity(body.periodicity) : existing.periodicity,
         periodicityLabel: body.periodicityLabel !== undefined ? cleanString(body.periodicityLabel, 80) : existing.periodicityLabel,

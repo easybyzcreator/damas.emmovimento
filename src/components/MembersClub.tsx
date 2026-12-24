@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Lock,
@@ -282,8 +282,10 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
   const [loadingFeed, setLoadingFeed] = useState(false);
   const [activeTab, setActiveTab] = useState<ClubTab>('vitrine_dia');
   const [dailyPosts, setDailyPosts] = useState<DailyShowcasePost[]>([]);
-  const [myDailyPost, setMyDailyPost] = useState<DailyShowcasePost | null>(null);
-  const [myBrand, setMyBrand] = useState<BrandProfile | null>(null);
+  const [myDailyPosts, setMyDailyPosts] = useState<DailyShowcasePost[]>([]);
+  const [myBrands, setMyBrands] = useState<BrandProfile[]>([]);
+  const [selectedBrandId, setSelectedBrandId] = useState<string>('');
+  const selectedBrandIdRef = useRef<string>('');
   const [events, setEvents] = useState<CommunityEvent[]>([]);
   const [directoryBrands, setDirectoryBrands] = useState<BrandProfile[]>([]);
 
@@ -338,43 +340,108 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
   const [waNotifyOpen, setWaNotifyOpen] = useState(false);
   const [waNotifyDefaultMsg, setWaNotifyDefaultMsg] = useState('');
 
-  const loadClubFeed = useCallback(async () => {
-    setLoadingFeed(true);
-    try {
-      const data = await api.clubFeed();
-      setSession(data.member);
-      setDailyPosts(data.dailyPosts || []);
-      setMyDailyPost(data.myDailyPost || null);
-      setMyBrand(data.myBrand || null);
-      setEvents(data.events || []);
-      setDirectoryBrands(data.directoryBrands || []);
+  const activeBrand = useMemo(() => {
+    if (myBrands.length === 0) return null;
+    return myBrands.find((b) => b.id === selectedBrandId) || myBrands[0];
+  }, [myBrands, selectedBrandId]);
 
-      if (data.myDailyPost) {
-        setPostText(data.myDailyPost.text || '');
-        setPostLinkUrl(data.myDailyPost.linkUrl || data.myBrand?.website || '');
-        setPostImages(data.myDailyPost.images || []);
+  const findDailyPostForBrand = useCallback(
+    (brandId: string, postsList: DailyShowcasePost[], memberInfo: MemberSessionInfo | null) => {
+      if (!brandId) return postsList[0] || null;
+      const exact = postsList.find((p) => p.brandId === brandId);
+      if (exact) return exact;
+      if (memberInfo && brandId === memberInfo.brandId) {
+        return postsList.find((p) => p.id === `daily_${memberInfo.memberId}`) || null;
+      }
+      return null;
+    },
+    []
+  );
+
+  const myDailyPost = useMemo(
+    () => findDailyPostForBrand(activeBrand?.id || '', myDailyPosts, session),
+    [activeBrand, myDailyPosts, session, findDailyPostForBrand]
+  );
+
+  const applyBrandToForms = useCallback(
+    (
+      brand: BrandProfile | null,
+      postsList: DailyShowcasePost[],
+      memberInfo: MemberSessionInfo | null
+    ) => {
+      const post = findDailyPostForBrand(brand?.id || '', postsList, memberInfo);
+      if (post) {
+        setPostText(post.text || '');
+        setPostLinkUrl(post.linkUrl || brand?.website || '');
+        setPostImages(post.images || []);
       } else {
         setPostText('');
-        setPostLinkUrl(data.myBrand?.website || '');
+        setPostLinkUrl(brand?.website || '');
         setPostImages([]);
       }
 
-      if (data.myBrand) {
+      if (brand) {
         setBrandForm({
-          brandName: data.myBrand.brandName || '',
-          ownerName: data.myBrand.ownerName || data.member?.name || '',
-          categoryId: data.myBrand.categoryId || categories[0]?.id || '',
-          servicesSummary: data.myBrand.servicesSummary || '',
-          keywordsText: (data.myBrand.keywords || []).join(', '),
-          bio: data.myBrand.bio || '',
-          city: data.myBrand.city || '',
-          serviceMode: data.myBrand.serviceMode || 'ambos',
-          whatsapp: data.myBrand.whatsapp || data.member?.whatsapp || '',
-          instagram: data.myBrand.instagram || '',
-          website: data.myBrand.website || '',
-          logo: data.myBrand.logo || '/icon-512.png',
+          brandName: brand.brandName || '',
+          ownerName: brand.ownerName || memberInfo?.name || '',
+          categoryId: brand.categoryId || categories[0]?.id || '',
+          servicesSummary: brand.servicesSummary || '',
+          keywordsText: (brand.keywords || []).join(', '),
+          bio: brand.bio || '',
+          city: brand.city || '',
+          serviceMode: brand.serviceMode || 'ambos',
+          whatsapp: brand.whatsapp || memberInfo?.whatsapp || '',
+          instagram: brand.instagram || '',
+          website: brand.website || '',
+          logo: brand.logo || '/icon-512.png',
         });
       }
+    },
+    [categories, findDailyPostForBrand]
+  );
+
+  const handleSelectBrand = (brandId: string) => {
+    selectedBrandIdRef.current = brandId;
+    setSelectedBrandId(brandId);
+    const nextBrand = myBrands.find((b) => b.id === brandId) || myBrands[0] || null;
+    applyBrandToForms(nextBrand, myDailyPosts, session);
+  };
+
+  const loadClubFeed = useCallback(async (preferredBrandId?: string) => {
+    setLoadingFeed(true);
+    try {
+      const data = await api.clubFeed();
+      const loadedBrands: BrandProfile[] =
+        Array.isArray(data.myBrands) && data.myBrands.length > 0
+          ? data.myBrands
+          : data.myBrand
+            ? [data.myBrand]
+            : [];
+      const loadedMyPosts: DailyShowcasePost[] = Array.isArray(data.myDailyPosts)
+        ? data.myDailyPosts
+        : data.myDailyPost
+          ? [data.myDailyPost]
+          : [];
+
+      setSession(data.member);
+      setDailyPosts(data.dailyPosts || []);
+      setMyDailyPosts(loadedMyPosts);
+      setMyBrands(loadedBrands);
+      setEvents(data.events || []);
+      setDirectoryBrands(data.directoryBrands || []);
+
+      const currentSelected = selectedBrandIdRef.current;
+      const targetId =
+        preferredBrandId && loadedBrands.some((b) => b.id === preferredBrandId)
+          ? preferredBrandId
+          : currentSelected && loadedBrands.some((b) => b.id === currentSelected)
+            ? currentSelected
+            : loadedBrands[0]?.id || '';
+      selectedBrandIdRef.current = targetId;
+      setSelectedBrandId(targetId);
+
+      const chosenBrand = loadedBrands.find((b) => b.id === targetId) || loadedBrands[0] || null;
+      applyBrandToForms(chosenBrand, loadedMyPosts, data.member);
 
       setOpportunitiesForm({
         interestedLivesPodcasts: Boolean(data.myOpportunities?.interestedLivesPodcasts),
@@ -393,7 +460,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
     } finally {
       setLoadingFeed(false);
     }
-  }, [categories]);
+  }, [applyBrandToForms]);
 
   useEffect(() => {
     if (getMemberToken()) {
@@ -473,7 +540,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
   const openClubWhatsAppNotify = (overrideText?: string) => {
     const clubUrl =
       typeof window !== 'undefined' ? `${window.location.origin}/clube` : '/clube';
-    const brandLabel = myBrand?.brandName || session?.name || 'minha marca';
+    const brandLabel = activeBrand?.brandName || session?.name || 'minha marca';
     const snippetSource = (overrideText ?? myDailyPost?.text ?? postText ?? '').trim();
     const snippet =
       snippetSource.length > 160 ? `${snippetSource.slice(0, 157)}...` : snippetSource;
@@ -510,11 +577,20 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
     }
     setSavingPost(true);
     try {
-      await api.clubSaveDailyPost(postText.trim(), postImages, postLinkUrl.trim());
-      toast.success('Sua Vitrine do Dia está no ar por 24 horas!');
+      await api.clubSaveDailyPost(
+        postText.trim(),
+        postImages,
+        postLinkUrl.trim(),
+        activeBrand?.id
+      );
+      toast.success(
+        activeBrand?.brandName
+          ? `Vitrine do Dia de "${activeBrand.brandName}" está no ar por 24 horas!`
+          : 'Sua Vitrine do Dia está no ar por 24 horas!'
+      );
       setComposerOpen(false);
       setJustPublishedPost(true);
-      await loadClubFeed();
+      await loadClubFeed(activeBrand?.id);
     } catch (err: any) {
       toast.error(err?.message || 'Erro ao publicar na Vitrine do Dia.');
     } finally {
@@ -525,13 +601,13 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
   const handleDeleteDailyPost = async () => {
     setSavingPost(true);
     try {
-      await api.clubDeleteDailyPost();
+      await api.clubDeleteDailyPost(activeBrand?.id);
       setPostText('');
-      setPostLinkUrl(myBrand?.website || '');
+      setPostLinkUrl(activeBrand?.website || '');
       setPostImages([]);
       setComposerOpen(false);
       toast.success('Publicação removida da Vitrine do Dia.');
-      await loadClubFeed();
+      await loadClubFeed(activeBrand?.id);
     } catch (err: any) {
       toast.error(err?.message || 'Erro ao remover publicação.');
     } finally {
@@ -600,6 +676,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
     setSavingBrand(true);
     try {
       await api.clubSaveMyBrand({
+        brandId: activeBrand?.id || '',
         brandName: brandForm.brandName.trim(),
         ownerName: brandForm.ownerName.trim(),
         categoryId: brandForm.categoryId,
@@ -621,7 +698,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
         },
       });
       toast.success('Perfil da sua marca e preferências salvos com sucesso!');
-      await loadClubFeed();
+      await loadClubFeed(activeBrand?.id);
     } catch (err: any) {
       toast.error(err?.message || 'Erro ao salvar marca.');
     } finally {
@@ -836,7 +913,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
           <div className="flex items-center justify-between gap-3 min-w-0">
             <div className="flex items-center gap-3.5 min-w-0">
               <img
-                src={myBrand?.logo || settings.logo || '/icon-192.png'}
+                src={activeBrand?.logo || settings.logo || '/icon-192.png'}
                 alt={session.name}
                 className="w-[56px] h-[56px] sm:w-[60px] sm:h-[60px] rounded-2xl object-cover border-2 shrink-0 bg-white shadow-md"
                 style={{ borderColor: '#25D366' }}
@@ -1054,16 +1131,72 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
 
             {/* My Daily Showcase Action Card — White card with dark green border matching Buscar Colegas */}
             <div className="rounded-3xl border-2 border-[#0B3B24] bg-white text-[#0C261A] p-5 sm:p-6 shadow-md space-y-5">
+              {/* Brand Switcher when member has 2+ brands */}
+              {myBrands.length > 1 && (
+                <div className="rounded-2xl border border-[#0B3B24]/15 bg-[#F4F8F5] p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#0B3B24]">
+                      Escolha qual marca vai divulgar hoje (1 post/dia por marca)
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#3E594C]">
+                      {myDailyPosts.length}/{myBrands.length} no ar hoje
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {myBrands.map((b) => {
+                      const isSelected = activeBrand?.id === b.id;
+                      const hasPost = Boolean(findDailyPostForBrand(b.id, myDailyPosts, session));
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => handleSelectBrand(b.id)}
+                          className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer transition-all ${
+                            isSelected
+                              ? 'bg-[#0B3B24] text-white border-[#0B3B24] shadow-xs'
+                              : 'bg-white text-[#0C261A] border-[#0B3B24]/20 hover:bg-[#EAF2ED]'
+                          }`}
+                        >
+                          <img
+                            src={b.logo || '/icon-192.png'}
+                            alt={b.brandName}
+                            className="w-5 h-5 rounded-md object-cover bg-white shrink-0"
+                          />
+                          <span className="truncate max-w-[170px]">{b.brandName}</span>
+                          {hasPost && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase ${
+                                isSelected
+                                  ? 'bg-[#25D366] text-[#072616]'
+                                  : 'bg-[#E3F5EA] text-[#15803D]'
+                              }`}
+                            >
+                              No ar
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1.5">
                   <span className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#15803D] block">
-                    Vitrine 24 Horas
+                    Vitrine 24 Horas{myBrands.length > 1 && activeBrand ? ` · ${activeBrand.brandName}` : ''}
                   </span>
                   <h2
                     className="font-serif font-bold text-xl sm:text-2xl leading-snug text-[#0C261A]"
                     style={{ color: '#0C261A' }}
                   >
-                    {myDailyPost ? 'Sua Vitrine do Dia está no ar!' : 'Divulgue seu trabalho hoje'}
+                    {myDailyPost
+                      ? myBrands.length > 1 && activeBrand
+                        ? `Vitrine de ${activeBrand.brandName} está no ar!`
+                        : 'Sua Vitrine do Dia está no ar!'
+                      : myBrands.length > 1 && activeBrand
+                        ? `Divulgue ${activeBrand.brandName} hoje`
+                        : 'Divulgue seu trabalho hoje'}
                   </h2>
                   <p className="text-sm leading-relaxed text-[#435D50] max-w-xl">
                     {myDailyPost
@@ -1293,9 +1426,11 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                   {visibleOrderedPosts.map((post) => {
-                    const matchedBrand = directoryBrands.find(
-                      (b) => b.id === post.brandId || b.memberId === post.memberId
-                    );
+                    const matchedBrand =
+                      (post.brandId
+                        ? directoryBrands.find((b) => b.id === post.brandId)
+                        : undefined) ||
+                      directoryBrands.find((b) => b.memberId === post.memberId);
                     return (
                       <DailyPostCard
                         key={post.id}
@@ -1718,13 +1853,64 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
               borderColor: theme.isDark ? 'rgba(255,255,255,0.16)' : '#0B3B24',
             }}
           >
-            <div>
-              <h2 className="font-serif font-bold text-2xl" style={{ color: theme.brandText }}>
-                Perfil da Minha Marca na Vitrine Pública
-              </h2>
-              <p className="text-xs mt-1" style={{ color: theme.textMuted }}>
-                Essas informações aparecem para clientes finais na Vitrine Pública e na busca interna do Clube.
-              </p>
+            <div className="space-y-3">
+              <div>
+                <h2 className="font-serif font-bold text-2xl" style={{ color: theme.brandText }}>
+                  {myBrands.length > 1
+                    ? 'Perfis das Minhas Marcas na Vitrine Pública'
+                    : 'Perfil da Minha Marca na Vitrine Pública'}
+                </h2>
+                <p className="text-xs mt-1" style={{ color: theme.textMuted }}>
+                  Essas informações aparecem para clientes finais na Vitrine Pública e na busca interna do Clube.
+                </p>
+              </div>
+
+              {myBrands.length > 1 && (
+                <div
+                  className="p-3 rounded-2xl border space-y-2"
+                  style={{
+                    borderColor: theme.isDark ? 'rgba(255,255,255,0.16)' : 'rgba(11,59,36,0.2)',
+                    backgroundColor: theme.isDark ? 'rgba(255,255,255,0.04)' : '#F4F8F5',
+                  }}
+                >
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider" style={{ color: theme.primary }}>
+                    Selecione qual marca deseja editar ({myBrands.length} marcas vinculadas)
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {myBrands.map((b, idx) => {
+                      const isSelected = activeBrand?.id === b.id;
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => handleSelectBrand(b.id)}
+                          className="px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 cursor-pointer transition-all"
+                          style={
+                            isSelected
+                              ? {
+                                  backgroundColor: '#0B3B24',
+                                  color: '#FFFFFF',
+                                  borderColor: '#0B3B24',
+                                }
+                              : {
+                                  backgroundColor: theme.isDark ? 'rgba(255,255,255,0.08)' : '#FFFFFF',
+                                  color: theme.text,
+                                  borderColor: theme.inputBorder,
+                                }
+                          }
+                        >
+                          <img
+                            src={b.logo || '/icon-192.png'}
+                            alt={b.brandName}
+                            className="w-5 h-5 rounded-md object-cover bg-white shrink-0"
+                          />
+                          <span>{b.brandName || `Marca ${idx + 1}`}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Brand Logo / Photo Upload 1080x1080 WebP */}

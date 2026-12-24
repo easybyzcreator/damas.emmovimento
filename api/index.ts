@@ -3313,11 +3313,12 @@ export function createApiApp(): Express {
             ? cleanString(body.commissionPixKey, 160)
             : undefined,
         bioSponsors: Array.isArray(body.bioSponsors)
-          ? body.bioSponsors.slice(0, 6).map((slot: any, idx: number) => ({
+          ? body.bioSponsors.slice(0, 12).map((slot: any, idx: number) => ({
               id: cleanString(slot?.id, 40) || `sponsor_${idx + 1}`,
               name: cleanString(slot?.name, 80),
               logo: cleanImageValue(slot?.logo, 95_000),
               url: slot?.url ? sanitizeExternalUrl(cleanString(slot?.url, 300)) : '',
+              brandId: cleanString(slot?.brandId, 80),
             }))
           : undefined,
         salesPlanLinks:

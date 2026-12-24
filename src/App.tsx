@@ -369,6 +369,7 @@ export default function App() {
               ...activeSettings,
               backgroundImage: resolvedLinksBg,
             }}
+            brands={brands}
             categories={categories}
             events={events}
             onNavigate={navigate}

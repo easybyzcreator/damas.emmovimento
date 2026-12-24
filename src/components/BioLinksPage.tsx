@@ -24,6 +24,7 @@ import {
 import { toast } from 'sonner';
 import {
   AppRoute,
+  BrandProfile,
   BusinessCategory,
   CommunityEvent,
   CommunitySettings,
@@ -46,6 +47,7 @@ const RIBBON_PHRASES = [
 
 interface BioLinksPageProps {
   settings: CommunitySettings;
+  brands?: BrandProfile[];
   categories: BusinessCategory[];
   events: CommunityEvent[];
   onNavigate: (route: AppRoute) => void;
@@ -76,6 +78,7 @@ const COMMUNITY_PILLARS = [
 
 export const BioLinksPage: React.FC<BioLinksPageProps> = ({
   settings,
+  brands = [],
   categories,
   events,
   onNavigate,
@@ -118,17 +121,20 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
 
   const sponsorSlots = useMemo(() => {
     const saved = Array.isArray(settings.bioSponsors) ? settings.bioSponsors : [];
-    return Array.from({ length: 6 }, (_, idx) => {
+    const brandsMap = new Map(brands.map((b) => [b.id, b]));
+    return Array.from({ length: 12 }, (_, idx) => {
       const item = saved[idx];
+      const matchedBrand = item?.brandId ? brandsMap.get(item.brandId) : undefined;
       return {
         id: item?.id || `sponsor_${idx + 1}`,
         index: idx + 1,
-        name: (item?.name || '').trim(),
-        logo: (item?.logo || '').trim(),
+        labelIndex: String(idx + 1).padStart(2, '0'),
+        name: (item?.name || matchedBrand?.brandName || '').trim(),
+        logo: (item?.logo || matchedBrand?.logo || '').trim(),
         url: item?.url ? sanitizeExternalUrl(item.url) : '',
       };
     });
-  }, [settings.bioSponsors]);
+  }, [settings.bioSponsors, brands]);
 
   const footerWordmarkWords = useMemo(() => {
     const raw = brandName.trim();
@@ -702,11 +708,11 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
           </div>
         </div>
 
-        {/* 6 SPONSORS BLOCK (3 per row) — between ribbon and footer */}
+        {/* 12 SPONSORS BLOCK (3 per row x 4 rows) — synced with /site 12 Logo Highlights */}
         <section className="relative z-10 px-4 sm:px-6 pt-6 pb-8 space-y-4">
           <div className="text-center">
             <h2 className="font-serif font-bold text-[1.45rem] text-[#0B3B24] leading-tight">
-              Patrocinadores
+              Patrocinadores &amp; Destaques
             </h2>
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#15803D] mt-1">
               Marcas que apoiam o movimento
@@ -717,10 +723,10 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
             {sponsorSlots.map((slot) => {
               if (slot.logo) {
                 const cardInner = (
-                  <div className="aspect-square w-full rounded-2xl bg-white border-2 border-[#0B3B24]/35 p-2 flex items-center justify-center shadow-xs hover:border-[#15803D] hover:shadow-md transition-all overflow-hidden">
+                  <div className="aspect-square w-full rounded-2xl bg-white border-2 border-[#0B3B24]/30 p-2 flex items-center justify-center shadow-xs hover:border-[#15803D] hover:shadow-md transition-all overflow-hidden">
                     <img
                       src={slot.logo}
-                      alt={slot.name || `Patrocinador ${slot.index}`}
+                      alt={slot.name || `Destaque ${slot.labelIndex}`}
                       referrerPolicy="no-referrer"
                       loading="lazy"
                       decoding="async"
@@ -735,25 +741,28 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
                     href={slot.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title={slot.name || `Patrocinador ${slot.index}`}
+                    title={slot.name || `Destaque ${slot.labelIndex}`}
                     className="block active:scale-[0.98] transition-transform"
                   >
                     {cardInner}
                   </a>
                 ) : (
-                  <div key={slot.id} title={slot.name || `Patrocinador ${slot.index}`}>
+                  <div key={slot.id} title={slot.name || `Destaque ${slot.labelIndex}`}>
                     {cardInner}
                   </div>
                 );
               }
 
               const emptyContent = (
-                <div className="aspect-square w-full rounded-2xl border-2 border-dashed border-[#0B3B24]/25 bg-[#F6FAF7] hover:bg-[#ECF5EF] hover:border-[#15803D]/50 p-2 flex flex-col items-center justify-center text-center gap-1 transition-colors">
+                <div className="aspect-square w-full rounded-2xl border-2 border-dashed border-[#15803D]/35 bg-white/90 hover:bg-[#ECF7F0] hover:border-[#15803D] p-2 flex flex-col items-center justify-center text-center gap-1 transition-colors">
                   <span className="text-[9.5px] font-extrabold uppercase tracking-[0.14em] text-[#15803D] tabular-nums">
-                    0{slot.index}
+                    {slot.labelIndex}
                   </span>
-                  <span className="text-[10px] font-semibold text-[#476053] leading-tight">
-                    Patrocinador
+                  <span className="font-serif font-bold text-[11px] text-[#0C261A] leading-tight">
+                    Sua marca aqui
+                  </span>
+                  <span className="text-[9px] font-bold uppercase tracking-wider text-[#15803D]">
+                    Anunciar
                   </span>
                 </div>
               );
@@ -764,7 +773,7 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
                   href={whatsappAdvertiseUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="Quero patrocinar"
+                  title={`Quero anunciar no espaço ${slot.labelIndex}`}
                   className="block active:scale-[0.98] transition-transform"
                 >
                   {emptyContent}

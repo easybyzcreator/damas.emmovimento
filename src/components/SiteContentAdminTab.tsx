@@ -22,6 +22,7 @@ import {
   Star,
   DollarSign,
   Lock,
+  LayoutGrid,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -43,14 +44,25 @@ import {
   SiteFounderPartnerAdminPanel,
   SiteTestimonialsAdminPanel,
 } from './SiteExtrasAdminPanels';
+import { SiteLogoAdsAdminPanel } from './SiteLogoAdsAdminPanel';
+
+export type SiteContentSubTab =
+  | 'articles'
+  | 'logo_ads'
+  | 'ads'
+  | 'associado'
+  | 'testimonials'
+  | 'founder'
+  | 'faq';
 
 interface SiteContentAdminTabProps {
   settings: CommunitySettings;
   brands?: BrandProfile[];
+  initialSubTab?: SiteContentSubTab;
   onSaveSettingsPatch: (patch: Partial<CommunitySettings>) => Promise<void>;
 }
 
-type SubTab = 'articles' | 'ads' | 'associado' | 'testimonials' | 'founder' | 'faq';
+type SubTab = SiteContentSubTab;
 
 const ARTICLE_CATEGORIES = ['Entrevista', 'Matéria', 'Novidade', 'História de Sucesso', 'Dica'];
 
@@ -139,10 +151,21 @@ function getTodayBr(): string {
 export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
   settings,
   brands = [],
+  initialSubTab,
   onSaveSettingsPatch,
 }) => {
   const theme = getAdminCardTheme(getBrandTheme(settings));
-  const [subTab, setSubTab] = useState<SubTab>('articles');
+  const [subTab, setSubTab] = useState<SubTab>(initialSubTab || 'articles');
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
+    }
+  }, [initialSubTab]);
+
+  const filledLogoAdsCount = (Array.isArray(settings.bioSponsors) ? settings.bioSponsors : [])
+    .slice(0, 12)
+    .filter((s) => Boolean((s?.logo || '').trim() || (s?.name || '').trim() || (s?.brandId || '').trim())).length;
   const [loading, setLoading] = useState(true);
   const [articles, setArticles] = useState<SiteArticle[]>([]);
   const [ads, setAds] = useState<SiteAd[]>([]);
@@ -565,6 +588,11 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
                 id: 'articles',
                 label: `Entrevistas & Matérias (${articles.length})`,
                 icon: Newspaper,
+              },
+              {
+                id: 'logo_ads',
+                label: `12 Anúncios · Logos (${filledLogoAdsCount}/12)`,
+                icon: LayoutGrid,
               },
               { id: 'ads', label: `Anúncios P / M / G (${ads.length})`, icon: Megaphone },
               { id: 'associado', label: 'Projeto Associado Damas', icon: Handshake },
@@ -1095,6 +1123,16 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {/* ==================== SUB-TAB 1B: 12 ANÚNCIOS (LOGOS EM DESTAQUE) ==================== */}
+      {subTab === 'logo_ads' && (
+        <SiteLogoAdsAdminPanel
+          settings={settings}
+          theme={theme}
+          brands={brands}
+          onSaveSettingsPatch={onSaveSettingsPatch}
+        />
       )}
 
       {/* ==================== SUB-TAB 2: ANÚNCIOS COMERCIAIS (P / M / G) ==================== */}

@@ -131,7 +131,7 @@ export interface CommunitySettings {
   commissionBeneficiary?: string;
   commissionPixKey?: string;
   commissionPayouts?: CommissionPayoutRecord[];
-  // Patrocinadores do mini-site /links (até 6 espaços — 3 por linha)
+  // 12 espaços de Logo em Destaque no /site (2 linhas de 6) e no /links (4 linhas de 3)
   bioSponsors?: BioSponsorSlot[];
   // Links de checkout (Asaas) dos planos e anúncios na página /querofazerparte
   salesPlanLinks?: SalesPlanLinks;
@@ -152,6 +152,7 @@ export interface BioSponsorSlot {
   name?: string;
   logo?: string;
   url?: string;
+  brandId?: string;
 }
 
 export type PaymentMethodType = 'pix' | 'boleto' | 'cartao' | 'dinheiro' | 'outro';

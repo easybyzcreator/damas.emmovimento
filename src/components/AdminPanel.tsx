@@ -74,7 +74,7 @@ import { ContractsTab } from './ContractsTab';
 import { exportAdminContactsExcel } from '../utils/excelExport';
 import { WhatsAppGroupNotifyModal } from './WhatsAppGroupNotifyModal';
 import { QuestionnaireTab } from './QuestionnaireTab';
-import { SiteContentAdminTab } from './SiteContentAdminTab';
+import { SiteContentAdminTab, SiteContentSubTab } from './SiteContentAdminTab';
 
 interface AdminPanelProps {
   settings: CommunitySettings;
@@ -187,6 +187,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // Dashboard data
   const [activeTab, setActiveTab] = useState<AdminTab>('members');
+  const [siteContentInitialSubTab, setSiteContentInitialSubTab] = useState<
+    SiteContentSubTab | undefined
+  >(undefined);
   const [loadingData, setLoadingData] = useState(false);
   const [members, setMembers] = useState<MemberRecord[]>([]);
   const [brands, setBrands] = useState<BrandProfile[]>([]);
@@ -2405,6 +2408,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           <SiteContentAdminTab
             settings={settingsForm}
             brands={brands}
+            initialSubTab={siteContentInitialSubTab}
             onSaveSettingsPatch={handleSaveQuestionnaireSettings}
           />
         )}
@@ -3710,153 +3714,40 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               ))}
             </div>
 
-            {/* 6 Patrocinadores do /links (3 por linha) */}
-            <div className="glass rounded-3xl p-6 space-y-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-serif font-bold text-xl">
-                    Patrocinadores do Link da Bio (/links)
-                  </h3>
-                  <p className="text-xs opacity-75 mt-1">
-                    Envie até 6 logos (exibidos em 2 linhas de 3 cards no final do /links). Recomendado: imagem quadrada (1:1).
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={savingSettings}
-                  onClick={async () => {
-                    setSavingSettings(true);
-                    try {
-                      const res = await api.adminSaveSettings(
-                        settingsForm as unknown as Record<string, unknown>
-                      );
-                      onSettingsUpdated({ ...settings, ...res.settings });
-                      toast.success('Patrocinadores do /links salvos com sucesso!');
-                    } catch (err: any) {
-                      toast.error(err?.message || 'Erro ao salvar patrocinadores.');
-                    } finally {
-                      setSavingSettings(false);
-                    }
-                  }}
-                  className="px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                  style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
-                >
-                  {savingSettings ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                  <span>Salvar Patrocinadores</span>
-                </button>
+            {/* Atalho para os 12 Espaços de Logo em Destaque (/site e /links) */}
+            <div className="glass rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h3 className="font-serif font-bold text-xl">
+                  12 Anúncios · Logo em Destaque (/site e /links)
+                </h3>
+                <p className="text-xs opacity-75">
+                  Agora os <strong>12 espaços de logo em destaque</strong> (2 linhas de 6 no /site + presença no /links) ficam centralizados na aba <strong>Site: Blog &amp; Anúncios → 12 Anúncios</strong>, onde você escolhe exatamente em qual posição (01 a 12) colocar ou intercalar cada marca.
+                </p>
+                <p className="text-xs font-bold text-[#15803D] pt-0.5">
+                  {(Array.isArray(settingsForm.bioSponsors) ? settingsForm.bioSponsors : [])
+                    .slice(0, 12)
+                    .filter((s) =>
+                      Boolean(
+                        (s?.logo || '').trim() ||
+                          (s?.name || '').trim() ||
+                          (s?.brandId || '').trim()
+                      )
+                    ).length}{' '}
+                  de 12 espaços preenchidos atualmente
+                </p>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {Array.from({ length: 6 }, (_, idx) => {
-                  const currentList = Array.from({ length: 6 }, (__, i) => {
-                    const existing = settingsForm.bioSponsors?.[i];
-                    return {
-                      id: existing?.id || `sponsor_${i + 1}`,
-                      name: existing?.name || '',
-                      logo: existing?.logo || '',
-                      url: existing?.url || '',
-                    };
-                  });
-                  const slot = currentList[idx];
-
-                  const updateSlot = (patch: Partial<{ name: string; logo: string; url: string }>) => {
-                    const nextList = currentList.map((item, i) =>
-                      i === idx ? { ...item, ...patch } : item
-                    );
-                    setSettingsForm((prev) => ({ ...prev, bioSponsors: nextList }));
-                  };
-
-                  return (
-                    <div
-                      key={slot.id}
-                      className="rounded-2xl border p-4 space-y-3"
-                      style={{ borderColor: theme.primaryBorder }}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-extrabold uppercase tracking-wider opacity-80">
-                          Patrocinador 0{idx + 1}
-                        </span>
-                        {slot.logo && (
-                          <button
-                            type="button"
-                            onClick={() => updateSlot({ logo: '' })}
-                            className="text-[11px] font-bold text-red-500 hover:underline cursor-pointer"
-                          >
-                            Remover logo
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <div
-                          className="w-16 h-16 rounded-xl bg-white border-2 flex items-center justify-center overflow-hidden shrink-0 p-1"
-                          style={{ borderColor: theme.primaryBorder }}
-                        >
-                          {slot.logo ? (
-                            <img
-                              src={slot.logo}
-                              alt={slot.name || `Patrocinador ${idx + 1}`}
-                              className="w-full h-full object-contain"
-                            />
-                          ) : (
-                            <span className="text-[10px] font-bold text-stone-400">Sem logo</span>
-                          )}
-                        </div>
-                        <label
-                          className="flex-1 px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:opacity-85 transition-opacity"
-                          style={{ borderColor: theme.primaryBorder }}
-                        >
-                          <Upload size={13} />
-                          <span>{slot.logo ? 'Trocar Logo' : 'Enviar Logo'}</span>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={async (e) => {
-                              const file = e.target.files?.[0];
-                              e.target.value = '';
-                              if (!file) return;
-                              try {
-                                const res = await compressToWebPFit(file, 480, 480, 55_000);
-                                updateSlot({ logo: res.dataUrl });
-                                toast.success(`Logo do Patrocinador 0${idx + 1} carregado!`);
-                              } catch {
-                                toast.error('Não foi possível processar essa imagem.');
-                              }
-                            }}
-                          />
-                        </label>
-                      </div>
-
-                      <input
-                        type="text"
-                        value={slot.name}
-                        onChange={(e) => updateSlot({ name: e.target.value })}
-                        placeholder="Nome do patrocinador (opcional)"
-                        className="w-full px-3 py-2 rounded-xl border text-xs bg-white text-[#111827] placeholder:text-slate-500 outline-none focus:border-[#0B3B24]"
-                        style={{
-                          backgroundColor: '#ffffff',
-                          borderColor: theme.inputBorder,
-                          color: '#111827',
-                        }}
-                      />
-
-                      <input
-                        type="url"
-                        value={slot.url}
-                        onChange={(e) => updateSlot({ url: e.target.value })}
-                        placeholder="Link do site ou Instagram (opcional)"
-                        className="w-full px-3 py-2 rounded-xl border text-xs bg-white text-[#111827] placeholder:text-slate-500 outline-none focus:border-[#0B3B24]"
-                        style={{
-                          backgroundColor: '#ffffff',
-                          borderColor: theme.inputBorder,
-                          color: '#111827',
-                        }}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSiteContentInitialSubTab('logo_ads');
+                  setActiveTab('site_content');
+                }}
+                className="shrink-0 px-5 py-3 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm cursor-pointer whitespace-nowrap"
+                style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+              >
+                <Sparkles size={14} />
+                <span>Gerenciar 12 Anúncios</span>
+              </button>
             </div>
           </div>
         )}

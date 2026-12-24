@@ -236,12 +236,35 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
     };
   }, []);
 
-  // Up to 12 brands for the 2-row x 6-column logo showcase (featured first, then alphabetical)
+  // Up to 12 brands for manifesto floating fallbacks and avatar strip
   const showcaseGridBrands = useMemo(() => {
     const featured = brands.filter((b) => b.featured);
     const others = brands.filter((b) => !b.featured);
     return [...featured, ...others].slice(0, 12);
   }, [brands]);
+
+  // 12 exact commercialized Logo Highlight slots (2 rows x 6 cols) managed in Admin -> Site: Blog & Anúncios -> 12 Anúncios
+  const siteLogoHighlightSlots = useMemo(() => {
+    const saved = Array.isArray(settings.bioSponsors) ? settings.bioSponsors : [];
+    const brandsById = new Map(brands.map((b) => [b.id, b]));
+    return Array.from({ length: 12 }, (_, idx) => {
+      const slot = saved[idx];
+      const matchedBrand = slot?.brandId ? brandsById.get(slot.brandId) : undefined;
+      const logo = (slot?.logo || matchedBrand?.logo || '').trim();
+      const name = (slot?.name || matchedBrand?.brandName || '').trim();
+      const url = slot?.url ? sanitizeExternalUrl(slot.url) : '';
+      return {
+        id: slot?.id || `sponsor_${idx + 1}`,
+        index: idx + 1,
+        labelIndex: String(idx + 1).padStart(2, '0'),
+        logo,
+        name,
+        url,
+        matchedBrand,
+        isFilled: Boolean(logo || name),
+      };
+    });
+  }, [settings.bioSponsors, brands]);
 
   // Configurable floating brand cards in Manifesto section (admin-selectable or smart fallback)
   const leftFloatingBrand = useMemo(() => {
@@ -665,65 +688,159 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
       {/* ==================== FAIXA 3 (CLARA SUAVIZADA): VITRINE DE LOGOS (ATÉ 12 EM 2 LINHAS) + ANÚNCIO GRANDE ==================== */}
       <section id="vitrine-site" className="relative z-10 w-full py-20 sm:py-24 scroll-mt-8" style={lightBandStyle}>
         <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-16">
-          {/* Clean Logo-Only Brand Grid (up to 12 in 2 rows of 6) + In-Page Vitrine Modal button */}
-          {showcaseGridBrands.length > 0 && (
-            <div className="space-y-9">
-              <motion.div
-                {...revealUp(0)}
-                className="flex flex-wrap items-end justify-between gap-4"
-              >
-                <div className="space-y-2 max-w-xl">
-                  <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#15803D]">
-                    Vitrine da Comunidade
-                  </p>
-                  <h2
-                    className="text-3xl sm:text-4xl font-serif font-bold leading-tight text-[#0C261A]"
-                    style={{ color: '#0C261A', textWrap: 'balance' }}
-                  >
-                    Marcas reais que fazem o movimento acontecer
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowcaseSearch('');
-                    setShowcaseCategory('todas');
-                    setShowcaseModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#0B3B24]/25 text-xs font-extrabold uppercase tracking-wider text-[#0B3B24] hover:bg-[#0B3B24] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+          {/* 12 Commercialized Logo Highlight Slots (2 rows x 6 cols) + In-Page Vitrine Modal button */}
+          <div className="space-y-9">
+            <motion.div
+              {...revealUp(0)}
+              className="flex flex-wrap items-end justify-between gap-4"
+            >
+              <div className="space-y-2 max-w-xl">
+                <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#15803D]">
+                  Vitrine da Comunidade · 12 Espaços em Destaque
+                </p>
+                <h2
+                  className="text-3xl sm:text-4xl font-serif font-bold leading-tight text-[#0C261A]"
+                  style={{ color: '#0C261A', textWrap: 'balance' }}
                 >
-                  <span>Ver todas na Vitrine</span>
-                  <ArrowRight size={14} />
-                </button>
-              </motion.div>
-
-              {/* 2 rows x 6 columns on desktop — logo only, click opens full brand modal */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
-                {showcaseGridBrands.map((brand, idx) => (
-                  <motion.button
-                    key={brand.id}
-                    type="button"
-                    {...revealUp(idx * 0.04)}
-                    onClick={() => setSelectedBrand(brand)}
-                    title={brand.brandName}
-                    aria-label={`Ver informações da marca ${brand.brandName}`}
-                    className="group rounded-3xl bg-white border border-[#0C261A]/10 p-2.5 sm:p-3 cursor-pointer shadow-sm hover:shadow-xl hover:border-[#15803D]/45 transition-all duration-300 hover:-translate-y-1.5"
-                  >
-                    <div className="aspect-square rounded-2xl overflow-hidden bg-white">
-                      <img
-                        src={brand.logo || '/icon-512.png'}
-                        alt={brand.brandName}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    </div>
-                  </motion.button>
-                ))}
+                  Marcas reais que fazem o movimento acontecer
+                </h2>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowcaseSearch('');
+                  setShowcaseCategory('todas');
+                  setShowcaseModalOpen(true);
+                }}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#0B3B24]/25 text-xs font-extrabold uppercase tracking-wider text-[#0B3B24] hover:bg-[#0B3B24] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>Ver todas na Vitrine</span>
+                <ArrowRight size={14} />
+              </button>
+            </motion.div>
+
+            {/* 2 rows x 6 columns on desktop — exact slot positions 01..12 */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+              {siteLogoHighlightSlots.map((slot, idx) => {
+                if (slot.isFilled) {
+                  const filledInner = (
+                    <div className="aspect-square rounded-2xl overflow-hidden bg-white flex items-center justify-center p-1">
+                      {slot.logo ? (
+                        <img
+                          src={slot.logo}
+                          alt={slot.name || `Marca em destaque ${slot.labelIndex}`}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-105"
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      ) : (
+                        <span className="font-serif font-bold text-sm text-center text-[#0C261A] px-2 leading-snug">
+                          {slot.name}
+                        </span>
+                      )}
+                    </div>
+                  );
+
+                  if (slot.url) {
+                    return (
+                      <motion.a
+                        key={slot.id}
+                        href={slot.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        {...revealUp(idx * 0.03)}
+                        title={slot.name || `Anunciante ${slot.labelIndex}`}
+                        aria-label={`Acessar marca ${slot.name || slot.labelIndex}`}
+                        className="group block rounded-3xl bg-white border border-[#0C261A]/10 p-2.5 sm:p-3 cursor-pointer shadow-sm hover:shadow-xl hover:border-[#15803D]/45 transition-all duration-300 hover:-translate-y-1.5"
+                      >
+                        {filledInner}
+                      </motion.a>
+                    );
+                  }
+
+                  if (slot.matchedBrand) {
+                    return (
+                      <motion.button
+                        key={slot.id}
+                        type="button"
+                        {...revealUp(idx * 0.03)}
+                        onClick={() => setSelectedBrand(slot.matchedBrand!)}
+                        title={slot.name}
+                        aria-label={`Ver informações da marca ${slot.name}`}
+                        className="group rounded-3xl bg-white border border-[#0C261A]/10 p-2.5 sm:p-3 cursor-pointer shadow-sm hover:shadow-xl hover:border-[#15803D]/45 transition-all duration-300 hover:-translate-y-1.5"
+                      >
+                        {filledInner}
+                      </motion.button>
+                    );
+                  }
+
+                  return (
+                    <motion.div
+                      key={slot.id}
+                      {...revealUp(idx * 0.03)}
+                      title={slot.name || `Anunciante ${slot.labelIndex}`}
+                      className="group rounded-3xl bg-white border border-[#0C261A]/10 p-2.5 sm:p-3 shadow-sm"
+                    >
+                      {filledInner}
+                    </motion.div>
+                  );
+                }
+
+                // Empty commercialized slot — styled like the larger ad placeholder below
+                const advertiseUrl = buildAdvertiseUrl(
+                  `LOGO EM DESTAQUE (Espaço ${slot.labelIndex})`
+                );
+                const emptyCardInner = (
+                  <div className="aspect-square rounded-2xl flex flex-col items-center justify-center text-center gap-2 px-2">
+                    <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#15803D] tabular-nums">
+                      Espaço {slot.labelIndex}
+                    </span>
+                    <p
+                      className="font-serif font-bold text-[15px] sm:text-base leading-tight text-[#0C261A]"
+                      style={{ color: '#0C261A' }}
+                    >
+                      Sua marca pode estar aqui
+                    </p>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#25D366]/18 text-[#0B3B24] group-hover:bg-[#25D366] group-hover:text-white text-[9.5px] font-extrabold uppercase tracking-wider transition-colors whitespace-nowrap">
+                      {advertiseUrl ? (
+                        <WhatsAppIcon size={11} className="shrink-0" />
+                      ) : (
+                        <Megaphone size={11} className="shrink-0" />
+                      )}
+                      <span>Anunciar</span>
+                    </span>
+                  </div>
+                );
+
+                return advertiseUrl ? (
+                  <motion.a
+                    key={slot.id}
+                    href={advertiseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    {...revealUp(idx * 0.03)}
+                    title={`Quero anunciar no Espaço ${slot.labelIndex}`}
+                    aria-label={`Sua marca pode estar aqui — anunciar no Espaço ${slot.labelIndex}`}
+                    className="group block rounded-3xl bg-white/95 border-2 border-dashed border-[#15803D]/35 hover:border-[#15803D] hover:bg-[#F2FAF5] p-2.5 sm:p-3 shadow-xs hover:shadow-md transition-all duration-300 hover:-translate-y-1 cursor-pointer"
+                  >
+                    {emptyCardInner}
+                  </motion.a>
+                ) : (
+                  <motion.button
+                    key={slot.id}
+                    type="button"
+                    onClick={() => setPreRegOpen(true)}
+                    {...revealUp(idx * 0.03)}
+                    title={`Quero anunciar no Espaço ${slot.labelIndex}`}
+                    className="group rounded-3xl bg-white/95 border-2 border-dashed border-[#15803D]/35 hover:border-[#15803D] hover:bg-[#F2FAF5] p-2.5 sm:p-3 shadow-xs hover:shadow-md transition-all duration-300 hover:-translate-y-1 cursor-pointer"
+                  >
+                    {emptyCardInner}
+                  </motion.button>
+                );
+              })}
             </div>
-          )}
+          </div>
 
           {/* ==================== ESPAÇO PUBLICITÁRIO GRANDE (LARGURA TOTAL) ==================== */}
           <div id="anuncio-grande" className="space-y-4 scroll-mt-8">

@@ -491,9 +491,9 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
                       whileHover={{ y: -3 }}
                       whileTap={{ scale: 0.99 }}
                       onClick={() => setSelectedBrand(brand)}
-                      className="rounded-3xl border-2 border-dashed border-[#15803D]/35 hover:border-[#15803D]/65 bg-white p-2.5 sm:p-3.5 shadow-sm hover:shadow-xl transition-all cursor-pointer flex flex-col justify-between"
+                      className="min-w-0 overflow-hidden rounded-3xl border-2 border-dashed border-[#15803D]/35 hover:border-[#15803D]/65 bg-white p-2.5 sm:p-3.5 shadow-sm hover:shadow-xl transition-all cursor-pointer flex flex-col justify-between"
                     >
-                      <div>
+                      <div className="min-w-0">
                         {/* 1:1 Square Brand Photo on Crisp White with Strong Border */}
                         <div className="w-full aspect-square rounded-2xl overflow-hidden border-2 border-[#0B3B24]/45 bg-white mb-2.5 shadow-xs">
                           <img
@@ -505,9 +505,9 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
                           />
                         </div>
 
-                        <div className="px-0.5 space-y-1 text-center">
-                          <div className="flex flex-col items-center text-center space-y-1 pt-0.5">
-                            <h3 className="text-[15px] sm:text-lg font-playfair font-bold tracking-tight leading-tight line-clamp-2 text-center text-[#0C261A]">
+                        <div className="px-0.5 space-y-1 text-center min-w-0">
+                          <div className="flex flex-col items-center text-center space-y-1 pt-0.5 min-w-0">
+                            <h3 className="w-full text-[14px] sm:text-lg font-playfair font-bold tracking-tight leading-tight line-clamp-2 break-words text-center text-[#0C261A]">
                               {brand.brandName}
                             </h3>
                             <div className="h-[1px] w-10 bg-[#15803D]/35" />

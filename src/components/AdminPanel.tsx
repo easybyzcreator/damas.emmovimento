@@ -54,7 +54,7 @@ import {
   ServiceMode,
   SubscriptionStatus,
 } from '../types';
-import { getBrandTheme, normalizeHexForPicker } from '../utils/brandTheme';
+import { getAdminCardTheme, getBrandTheme, normalizeHexForPicker } from '../utils/brandTheme';
 import { api, ApiError, getAdminToken, setAdminToken } from '../services/apiClient';
 import { compressToSquareWebP1080, compressToWebPFit } from '../utils/imageCompressor';
 import {
@@ -175,7 +175,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   onNavigate,
 }) => {
   const activeVisual = themeSettings || settings;
-  const theme = getBrandTheme(activeVisual);
+  const sidebarTheme = getBrandTheme(activeVisual);
+  const theme = getAdminCardTheme(sidebarTheme);
 
   // Auth states
   const [authStatus, setAuthStatus] = useState<'loading' | 'unclaimed' | 'login' | 'authed'>('loading');
@@ -849,7 +850,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   if (authStatus === 'loading') {
     return (
       <div className="flex-grow flex items-center justify-center min-h-[80vh]">
-        <Loader2 size={30} className="animate-spin" style={{ color: theme.primary }} />
+        <Loader2 size={30} className="animate-spin" style={{ color: sidebarTheme.primary }} />
       </div>
     );
   }
@@ -862,12 +863,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           className="w-full max-w-md rounded-3xl border backdrop-blur-xl p-7 sm:p-8 shadow-2xl space-y-6"
-          style={{ backgroundColor: theme.cardBg, borderColor: theme.cardBorder }}
+          style={{ backgroundColor: sidebarTheme.cardBg, borderColor: sidebarTheme.cardBorder }}
         >
           <div className="text-center space-y-3">
             <div
               className="w-20 h-20 rounded-full mx-auto p-1 border-2 overflow-hidden shadow-lg"
-              style={{ borderColor: theme.primary, backgroundColor: theme.cardBgSolid }}
+              style={{ borderColor: sidebarTheme.primary, backgroundColor: sidebarTheme.cardBgSolid }}
             >
               <img
                 src={settings.logo || '/icon-512.png'}
@@ -876,13 +877,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               />
             </div>
             <div>
-              <span className="text-[11px] font-bold uppercase tracking-widest" style={{ color: theme.primary }}>
+              <span className="text-[11px] font-bold uppercase tracking-widest" style={{ color: sidebarTheme.primary }}>
                 Gestão Exclusiva
               </span>
-              <h1 className="text-2xl font-serif font-bold mt-1" style={{ color: theme.brandText }}>
+              <h1 className="text-2xl font-serif font-bold mt-1" style={{ color: sidebarTheme.brandText }}>
                 {isClaim ? 'Criar Senha do Painel Admin' : `Painel Admin · ${settings.brandName}`}
               </h1>
-              <p className="text-xs mt-1.5" style={{ color: theme.textMuted }}>
+              <p className="text-xs mt-1.5" style={{ color: sidebarTheme.textMuted }}>
                 {isClaim
                   ? 'Primeiro acesso detectado. Defina sua senha segura para proteger o Painel Administrativo.'
                   : 'Área restrita à administração da comunidade.'}
@@ -891,14 +892,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
 
           {authError && (
-            <div className="p-3.5 rounded-xl border border-red-400/50 bg-red-500/15 text-xs text-center" style={{ color: theme.text }}>
+            <div className="p-3.5 rounded-xl border border-red-400/50 bg-red-500/15 text-xs text-center" style={{ color: sidebarTheme.text }}>
               {authError}
             </div>
           )}
 
           <form onSubmit={isClaim ? handleClaimAdmin : handleLoginAdmin} className="space-y-4">
             <div>
-              <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+              <label className="block text-xs font-bold mb-1.5" style={{ color: sidebarTheme.text }}>
                 {isClaim ? 'Nova senha administrativa (mín. 4 caracteres)' : 'Senha de acesso'}
               </label>
               <input
@@ -912,13 +913,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 }}
                 placeholder="Digite sua senha"
                 className="w-full px-4 py-3 rounded-xl border text-sm outline-none"
-                style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                style={{ backgroundColor: sidebarTheme.inputBg, borderColor: sidebarTheme.inputBorder, color: sidebarTheme.inputText }}
               />
             </div>
 
             {isClaim && (
               <div>
-                <label className="block text-xs font-bold mb-1.5" style={{ color: theme.text }}>
+                <label className="block text-xs font-bold mb-1.5" style={{ color: sidebarTheme.text }}>
                   Confirmar nova senha
                 </label>
                 <input
@@ -929,7 +930,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   onChange={(e) => setConfirmPasswordInput(e.target.value)}
                   placeholder="Repita a senha"
                   className="w-full px-4 py-3 rounded-xl border text-sm outline-none"
-                  style={{ backgroundColor: theme.inputBg, borderColor: theme.inputBorder, color: theme.inputText }}
+                  style={{ backgroundColor: sidebarTheme.inputBg, borderColor: sidebarTheme.inputBorder, color: sidebarTheme.inputText }}
                 />
               </div>
             )}
@@ -938,7 +939,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               type="submit"
               disabled={submittingAuth}
               className="w-full py-3.5 rounded-2xl font-bold text-xs uppercase tracking-widest shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-              style={{ backgroundColor: theme.buttonBg, color: theme.buttonContrast }}
+              style={{ backgroundColor: sidebarTheme.buttonBg, color: sidebarTheme.buttonContrast }}
             >
               {submittingAuth ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
               <span>{isClaim ? 'Salvar Senha e Entrar' : 'Entrar no Painel'}</span>
@@ -949,7 +950,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             type="button"
             onClick={() => onNavigate('vitrine')}
             className="w-full py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-            style={{ borderColor: theme.primaryBorder, color: theme.textMuted }}
+            style={{ borderColor: sidebarTheme.primaryBorder, color: sidebarTheme.textMuted }}
           >
             <ArrowLeft size={14} />
             <span>Voltar para a Vitrine Pública</span>
@@ -1041,13 +1042,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               src={settings.logo || '/icon-192.png'}
               alt="Logo"
               className="w-11 h-11 rounded-full object-cover border shrink-0 bg-white"
-              style={{ borderColor: theme.primary }}
+              style={{ borderColor: sidebarTheme.primary }}
             />
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: theme.primary }}>
+              <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: sidebarTheme.primary }}>
                 Painel Admin
               </p>
-              <span className="font-serif font-bold text-base truncate block" style={{ color: theme.text }}>
+              <span className="font-serif font-bold text-base truncate block" style={{ color: sidebarTheme.text }}>
                 {settings.brandName || 'Damas em movimento'}
               </span>
             </div>
@@ -1067,11 +1068,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 style={
                   active
                     ? {
-                        backgroundColor: theme.buttonBg,
-                        color: theme.buttonContrast,
-                        borderColor: theme.buttonBg,
+                        backgroundColor: sidebarTheme.buttonBg,
+                        color: sidebarTheme.buttonContrast,
+                        borderColor: sidebarTheme.buttonBg,
                       }
-                    : { color: theme.text, borderColor: theme.primaryBorder }
+                    : { color: sidebarTheme.text, borderColor: sidebarTheme.primaryBorder }
                 }
               >
                 <span className="flex items-center gap-2 min-w-0">
@@ -1082,8 +1083,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <span
                     className="px-1.5 md:px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0"
                     style={{
-                      backgroundColor: active ? 'rgba(255,255,255,0.22)' : theme.primaryTint18,
-                      color: active ? theme.buttonContrast : theme.primary,
+                      backgroundColor: active ? 'rgba(255,255,255,0.22)' : sidebarTheme.primaryTint18,
+                      color: active ? sidebarTheme.buttonContrast : sidebarTheme.primary,
                     }}
                   >
                     {item.badge}
@@ -1094,12 +1095,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           })}
         </nav>
 
-        <div className="hidden md:flex flex-col gap-2 mt-auto pt-4 border-t" style={{ borderColor: theme.primaryBorder }}>
+        <div className="hidden md:flex flex-col gap-2 mt-auto pt-4 border-t" style={{ borderColor: sidebarTheme.primaryBorder }}>
           <button
             type="button"
             onClick={() => onNavigate('vitrine')}
             className="w-full py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
-            style={{ borderColor: theme.primaryBorder, color: theme.text }}
+            style={{ borderColor: sidebarTheme.primaryBorder, color: sidebarTheme.text }}
           >
             <ExternalLink size={14} />
             <span>Ver Vitrine Pública</span>
@@ -1119,7 +1120,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       <main className="admin-light-cards flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-2xl font-serif font-bold" style={{ color: theme.brandText }}>
+            <h2 className="text-2xl font-serif font-bold" style={{ color: sidebarTheme.brandText }}>
               {navItems.find((n) => n.id === activeTab)?.label}
             </h2>
           </div>
@@ -1129,7 +1130,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               onClick={loadDashboard}
               disabled={loadingData}
               className="px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-              style={{ borderColor: theme.primaryBorder, color: theme.text }}
+              style={{ borderColor: sidebarTheme.primaryBorder, color: sidebarTheme.text }}
             >
               <RefreshCw size={13} className={loadingData ? 'animate-spin' : ''} />
               <span>Atualizar</span>
@@ -1138,7 +1139,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               type="button"
               onClick={handleLogoutAdmin}
               className="md:hidden px-3 py-2 rounded-xl border text-xs font-bold text-red-400 cursor-pointer"
-              style={{ borderColor: theme.primaryBorder }}
+              style={{ borderColor: sidebarTheme.primaryBorder }}
             >
               Sair
             </button>
@@ -1211,7 +1212,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     style={
                       active
                         ? { backgroundColor: '#25D366', color: '#0b1c12', borderColor: '#25D366' }
-                        : { borderColor: theme.primaryBorder }
+                        : { borderColor: sidebarTheme.primaryBorder }
                     }
                   >
                     {f.label}
@@ -1432,8 +1433,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   className="px-4 py-2 rounded-xl text-xs font-bold border cursor-pointer"
                   style={
                     preRegFilter === f.id
-                      ? { backgroundColor: theme.buttonBg, color: theme.buttonContrast, borderColor: theme.buttonBg }
-                      : { borderColor: theme.primaryBorder }
+                      ? { backgroundColor: sidebarTheme.buttonBg, color: sidebarTheme.buttonContrast, borderColor: sidebarTheme.buttonBg }
+                      : { borderColor: sidebarTheme.primaryBorder }
                   }
                 >
                   {f.label}
@@ -2608,9 +2609,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 className="px-2 py-0.5 rounded-full text-[10px] font-bold"
                                 style={{
                                   backgroundColor: isCustomEnabled
-                                    ? 'rgba(16,185,129,0.2)'
+                                    ? 'rgba(16,185,129,0.16)'
                                     : theme.primaryTint18,
-                                  color: isCustomEnabled ? '#34d399' : theme.primary,
+                                  color: isCustomEnabled ? '#047857' : theme.primary,
                                 }}
                               >
                                 {isCustomEnabled ? 'Personalizada' : 'Usando Padrão'}
@@ -3605,11 +3606,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         value={slot.name}
                         onChange={(e) => updateSlot({ name: e.target.value })}
                         placeholder="Nome do patrocinador (opcional)"
-                        className="w-full px-3 py-2 rounded-xl border text-xs"
+                        className="w-full px-3 py-2 rounded-xl border text-xs bg-white text-[#111827] placeholder:text-slate-500 outline-none focus:border-[#0B3B24]"
                         style={{
-                          backgroundColor: theme.inputBg,
+                          backgroundColor: '#ffffff',
                           borderColor: theme.inputBorder,
-                          color: theme.inputText,
+                          color: '#111827',
                         }}
                       />
 
@@ -3618,11 +3619,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         value={slot.url}
                         onChange={(e) => updateSlot({ url: e.target.value })}
                         placeholder="Link do site ou Instagram (opcional)"
-                        className="w-full px-3 py-2 rounded-xl border text-xs"
+                        className="w-full px-3 py-2 rounded-xl border text-xs bg-white text-[#111827] placeholder:text-slate-500 outline-none focus:border-[#0B3B24]"
                         style={{
-                          backgroundColor: theme.inputBg,
+                          backgroundColor: '#ffffff',
                           borderColor: theme.inputBorder,
-                          color: theme.inputText,
+                          color: '#111827',
                         }}
                       />
                     </div>
@@ -3643,7 +3644,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           />
           <form
             onSubmit={handleSaveMember}
-            className="relative w-full max-w-2xl rounded-3xl border shadow-2xl p-6 space-y-4 my-auto max-h-[92vh] overflow-y-auto"
+            className="admin-light-modal relative w-full max-w-2xl rounded-3xl border shadow-2xl p-6 space-y-4 my-auto max-h-[92vh] overflow-y-auto"
             style={{ backgroundColor: theme.modalBg, borderColor: theme.primaryBorder, color: theme.text }}
           >
             <div className="flex items-center justify-between gap-2">
@@ -3708,7 +3709,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     Atenção
                   </span>
                   <span>
-                    O logo utilizado precisa ter <strong className="text-white underline">fundo branco ou claro</strong> (não utilize fundo escuro).
+                    O logo utilizado precisa ter <strong className="text-amber-900 underline">fundo branco ou claro</strong> (não utilize fundo escuro).
                   </span>
                 </div>
               </div>
@@ -4027,7 +4028,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 setSavingDailyEdit(false);
               }
             }}
-            className="w-full max-w-xl rounded-3xl border p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto"
+            className="admin-light-modal w-full max-w-xl rounded-3xl border p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto"
             style={{
               backgroundColor: theme.cardBgSolid,
               borderColor: theme.primaryBorderStrong,

@@ -168,24 +168,52 @@ input[type="number"] {
 }
 
 /* Deepen light pastel accent text inside frosted-white admin cards so badges & labels stay crisp */
-.admin-light-cards .glass :where(.text-emerald-300, .text-emerald-200, .text-green-300):not(.live-preview-viewport):not(.live-preview-viewport *) {
+.admin-light-cards .glass :where(.text-emerald-400, .text-emerald-300, .text-emerald-200, .text-green-400, .text-green-300):not(.live-preview-viewport):not(.live-preview-viewport *) {
   color: #047857;
 }
 
-.admin-light-cards .glass :where(.text-amber-300, .text-amber-200):not(.live-preview-viewport):not(.live-preview-viewport *) {
+.admin-light-cards .glass :where(.text-amber-400, .text-amber-300, .text-amber-200):not(.live-preview-viewport):not(.live-preview-viewport *) {
   color: #b45309;
 }
 
-.admin-light-cards .glass :where(.text-sky-300, .text-blue-300):not(.live-preview-viewport):not(.live-preview-viewport *) {
+.admin-light-cards .glass :where(.text-sky-400, .text-sky-300, .text-blue-400, .text-blue-300):not(.live-preview-viewport):not(.live-preview-viewport *) {
   color: #0369a1;
 }
 
-.admin-light-cards .glass :where(.text-red-300, .text-red-400):not(.live-preview-viewport):not(.live-preview-viewport *) {
+.admin-light-cards .glass :where(.text-red-300, .text-red-400, .text-rose-300, .text-rose-400):not(.live-preview-viewport):not(.live-preview-viewport *) {
   color: #b91c1c;
 }
 
-.admin-light-cards .glass :where(.text-purple-300):not(.live-preview-viewport):not(.live-preview-viewport *) {
+.admin-light-cards .glass :where(.text-purple-400, .text-purple-300):not(.live-preview-viewport):not(.live-preview-viewport *) {
   color: #6d28d9;
+}
+
+/* Crisp light modals in Admin Panel */
+.admin-light-modal {
+  --text-color: #111827;
+  color: #111827;
+}
+
+.admin-light-modal :where(h1, h2, h3, h4, h5, h6) {
+  color: #111827;
+}
+
+.admin-light-modal input:where(:not([type="color"]):not([type="checkbox"]):not([type="radio"]):not([type="file"])),
+.admin-light-modal textarea,
+.admin-light-modal select {
+  background-color: #ffffff;
+  border-color: rgba(15, 23, 42, 0.2);
+  color: #111827;
+}
+
+.admin-light-modal input::placeholder,
+.admin-light-modal textarea::placeholder {
+  color: #6b7280;
+}
+
+.admin-light-modal option {
+  background-color: #ffffff;
+  color: #111827;
 }
 
 /* Crisp subtle neutral borders inside frosted-white admin cards (overrides pale dark-mode theme.primaryBorder) */

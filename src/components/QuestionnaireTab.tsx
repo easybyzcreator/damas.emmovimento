@@ -20,7 +20,7 @@ import {
   QuestionnaireQuestion,
   QuestionnaireQuestionType,
 } from '../types';
-import { getBrandTheme } from '../utils/brandTheme';
+import { getAdminCardTheme, getBrandTheme } from '../utils/brandTheme';
 import { buildWhatsAppUrl, formatDateTimeBR, maskPhoneBR } from '../utils/brDate';
 import { DEFAULT_JOIN_QUESTIONNAIRE_QUESTIONS } from '../utils/questionnaireDefaults';
 
@@ -42,7 +42,7 @@ export const QuestionnaireTab: React.FC<QuestionnaireTabProps> = ({
   preRegistrations,
   onSaveQuestionnaireSettings,
 }) => {
-  const theme = getBrandTheme(settings);
+  const theme = getAdminCardTheme(getBrandTheme(settings));
 
   const [targetWhatsapp, setTargetWhatsapp] = useState(
     settings.joinQuestionnaireWhatsapp

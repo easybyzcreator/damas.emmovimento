@@ -222,7 +222,7 @@ const DailyPostCard: React.FC<{
         )}
 
         <div
-          className="pt-3.5 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          className="pt-3.5 border-t flex flex-col gap-3"
           style={{ borderColor: theme.isDark ? 'rgba(255,255,255,0.12)' : 'rgba(11,59,36,0.12)' }}
         >
           <span
@@ -231,13 +231,17 @@ const DailyPostCard: React.FC<{
           >
             {formatDateTimeBR(post.updatedAt || post.createdAt)}
           </span>
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:ml-auto w-full sm:w-auto">
+          <div
+            className={`grid gap-2.5 w-full ${
+              actionLinkUrl ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
+            }`}
+          >
             {actionLinkUrl && (
               <a
                 href={actionLinkUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="justify-center px-4 py-2.5 rounded-xl border text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-2 text-center leading-tight shadow-sm transition-all active:scale-95"
                 style={{
                   backgroundColor: theme.isDark ? 'rgba(255,255,255,0.08)' : '#F4F8F5',
                   borderColor: theme.isDark ? 'rgba(255,255,255,0.22)' : 'rgba(11,59,36,0.25)',
@@ -245,17 +249,17 @@ const DailyPostCard: React.FC<{
                 }}
               >
                 <ExternalLink size={14} className="text-[#4ADE80] shrink-0" />
-                <span>Acessar Link</span>
+                <span className="text-center">Acessar Link</span>
               </a>
             )}
             <a
               href={waUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="justify-center px-4 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider flex items-center gap-1.5 shadow-md transition-all active:scale-95 bg-[#25D366] hover:bg-[#1ebe5d] text-white"
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-[11px] font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 text-center leading-tight shadow-md transition-all active:scale-95 bg-[#25D366] hover:bg-[#1ebe5d] text-white"
             >
-              <WhatsAppIcon size={17} className="text-white" />
-              <span>Chamar no WhatsApp</span>
+              <WhatsAppIcon size={17} className="text-white shrink-0" />
+              <span className="text-center">Chamar no WhatsApp</span>
             </a>
           </div>
         </div>

@@ -245,3 +245,58 @@ export function resolveSettingsForRoute(
   };
 }
 
+/**
+ * Derives a guaranteed-legibility BrandTheme for frosted-white Admin Panel cards.
+ * When the user's global/admin primary or details colors are pale/white (e.g. #F5F0EA / #FFFFFF
+ * configured for dark mode), automatically substitutes deep readable emerald tones so no text,
+ * icon, badge, or currency value ever disappears on milky-white glass cards.
+ */
+export function getAdminCardTheme(base: BrandTheme): BrandTheme {
+  const pickReadableAccent = (color: string, fallbackHex: string): string => {
+    const rgb = parseColorToRgb(color, { r: 245, g: 240, b: 234 });
+    return getRelativeLuminance(rgb) > 0.48 ? fallbackHex : color;
+  };
+
+  const safePrimary = pickReadableAccent(base.primary, '#0B3B24');
+  const safeDetails = pickReadableAccent(base.details, '#15803D');
+  const safePrice = pickReadableAccent(base.price, '#0B3B24');
+  const safePrimaryRgb = parseColorToRgb(safePrimary, { r: 11, g: 59, b: 36 });
+  const safeDetailsRgb = parseColorToRgb(safeDetails, { r: 21, g: 128, b: 61 });
+
+  return {
+    ...base,
+    isDark: false,
+    primary: safePrimary,
+    primaryContrast: getContrastText(safePrimary),
+    primaryTint05: toRgba(safePrimaryRgb, 0.05),
+    primaryTint08: toRgba(safePrimaryRgb, 0.08),
+    primaryTint12: toRgba(safePrimaryRgb, 0.12),
+    primaryTint18: toRgba(safePrimaryRgb, 0.18),
+    primaryBorder: 'rgba(15, 23, 42, 0.16)',
+    primaryBorderStrong: 'rgba(15, 23, 42, 0.28)',
+    cardBorder: 'rgba(15, 23, 42, 0.16)',
+    cardBorderHover: 'rgba(15, 23, 42, 0.30)',
+    primaryShadow: 'rgba(15, 23, 42, 0.10)',
+    cardBg: 'rgba(252, 252, 250, 0.90)',
+    cardBgSolid: '#fcfcfa',
+    headerBg: 'rgba(252, 252, 250, 0.94)',
+    modalBg: 'rgba(252, 252, 250, 0.98)',
+    surfaceBg: '#f8faf9',
+    pillBg: 'rgba(255, 255, 255, 0.92)',
+    inputBg: '#ffffff',
+    inputBorder: 'rgba(15, 23, 42, 0.20)',
+    inputText: '#111827',
+    text: '#111827',
+    textMuted: '#4b5563',
+    textSoft: '#6b7280',
+    textDivider: 'rgba(15, 23, 42, 0.14)',
+    categoryText: '#0B3B24',
+    brandText: '#0C261A',
+    price: safePrice,
+    details: safeDetails,
+    detailsTint: toRgba(safeDetailsRgb, 0.10),
+    detailsBorder: toRgba(safeDetailsRgb, 0.28),
+  };
+}
+
+

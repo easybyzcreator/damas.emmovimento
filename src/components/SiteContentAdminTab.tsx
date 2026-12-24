@@ -33,7 +33,7 @@ import {
   SiteArticleLink,
   SiteTestimonial,
 } from '../types';
-import { getBrandTheme } from '../utils/brandTheme';
+import { getAdminCardTheme, getBrandTheme } from '../utils/brandTheme';
 import { api } from '../services/apiClient';
 import { compressToWebPFit } from '../utils/imageCompressor';
 import { BrazilianDatePicker } from './BrazilianDatePicker';
@@ -141,7 +141,7 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
   brands = [],
   onSaveSettingsPatch,
 }) => {
-  const theme = getBrandTheme(settings);
+  const theme = getAdminCardTheme(getBrandTheme(settings));
   const [subTab, setSubTab] = useState<SubTab>('articles');
   const [loading, setLoading] = useState(true);
   const [articles, setArticles] = useState<SiteArticle[]>([]);
@@ -1163,8 +1163,8 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
                         <span
                           className="inline-block text-[10px] font-extrabold px-2 py-0.5 rounded-md"
                           style={{
-                            backgroundColor: selected ? 'rgba(37, 211, 102, 0.22)' : theme.primaryTint08,
-                            color: selected ? '#25D366' : theme.primary,
+                            backgroundColor: selected ? 'rgba(21, 128, 61, 0.15)' : theme.primaryTint08,
+                            color: selected ? '#047857' : theme.primary,
                           }}
                         >
                           Arte ideal: {meta.dimensions}

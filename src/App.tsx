@@ -92,16 +92,48 @@ function routeToPath(route: AppRoute): string {
 }
 
 export default function App() {
+  const isLivePreview =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('preview') === '1';
+
   const [route, setRoute] = useState<AppRoute>(() => parseRouteFromLocation());
   const [contractSlug, setContractSlug] = useState<string>(() => parseContractSlugFromLocation());
   const [settings, setSettings] = useState<CommunitySettings>(DEFAULT_COMMUNITY_SETTINGS);
+  const [previewSettingsOverride, setPreviewSettingsOverride] = useState<CommunitySettings | null>(null);
+  const [previewIntroKey, setPreviewIntroKey] = useState(0);
   const [categories, setCategories] = useState<BusinessCategory[]>(DEFAULT_BUSINESS_CATEGORIES);
   const [brands, setBrands] = useState<BrandProfile[]>([]);
   const [events, setEvents] = useState<CommunityEvent[]>([]);
   const [loadingBrands, setLoadingBrands] = useState(true);
   const [vitrineIntroVisible, setVitrineIntroVisible] = useState(false);
 
+  useEffect(() => {
+    if (!isLivePreview) return;
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const payload = event.data;
+      if (!payload || typeof payload !== 'object') return;
+      if (payload.type === 'DAMAS_LIVE_PREVIEW_SETTINGS' && payload.settings) {
+        setPreviewSettingsOverride(payload.settings as CommunitySettings);
+      } else if (payload.type === 'DAMAS_LIVE_PREVIEW_REPLAY_INTRO') {
+        setPreviewIntroKey((k) => k + 1);
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    window.parent?.postMessage({ type: 'DAMAS_LIVE_PREVIEW_READY' }, window.location.origin);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [isLivePreview]);
+
   const navigate = (nextRoute: AppRoute) => {
+    if (isLivePreview && window.parent && window.parent !== window) {
+      if (nextRoute === 'vitrine' || nextRoute === 'site' || nextRoute === 'clube' || nextRoute === 'admin') {
+        window.parent.postMessage(
+          { type: 'DAMAS_LIVE_PREVIEW_NAVIGATE', route: nextRoute },
+          window.location.origin
+        );
+        return;
+      }
+    }
     setRoute(nextRoute);
     const targetPath = routeToPath(nextRoute);
     if (window.location.pathname !== targetPath || window.location.hash) {
@@ -225,7 +257,8 @@ export default function App() {
     };
   }, [needsPublicEvents]);
 
-  const activeSettings = resolveSettingsForRoute(settings, route);
+  const effectiveSettings = previewSettingsOverride || settings;
+  const activeSettings = resolveSettingsForRoute(effectiveSettings, route);
   const theme = getBrandTheme(activeSettings);
 
   // Sync CSS variables, document title, theme-color, and dynamic PWA manifest
@@ -317,6 +350,16 @@ export default function App() {
   }
 
   if (route === 'links') {
+    const linksCustomBg =
+      settings.pageThemes?.links?.enabled &&
+      settings.pageThemes.links.backgroundMode === 'custom' &&
+      settings.pageThemes.links.backgroundImage
+        ? settings.pageThemes.links.backgroundImage
+        : '';
+    const vitrineDoodleBg = (settings.pageThemes?.vitrine?.backgroundImage || '').trim();
+    const resolvedLinksBg =
+      linksCustomBg || vitrineDoodleBg || activeSettings.backgroundImage || settings.backgroundImage;
+
     return (
       <>
         <Toaster position="top-center" richColors />
@@ -324,7 +367,7 @@ export default function App() {
           <BioLinksPage
             settings={{
               ...activeSettings,
-              backgroundImage: activeSettings.backgroundImage || settings.backgroundImage,
+              backgroundImage: resolvedLinksBg,
             }}
             categories={categories}
             events={events}
@@ -408,6 +451,7 @@ export default function App() {
         <Suspense fallback={<RouteLoadingFallback dark={!isEditorialVitrine && theme.isDark} />}>
           {route === 'vitrine' && (
             <PublicShowcase
+              key={`vitrine-${previewIntroKey}`}
               settings={activeSettings}
               categories={categories}
               brands={brands}

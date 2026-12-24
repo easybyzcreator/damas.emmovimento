@@ -180,23 +180,23 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
       className="min-h-screen w-full py-0 sm:py-8 px-0 sm:px-4 flex flex-col items-center justify-start relative"
       style={{
         background:
-          'radial-gradient(circle at 18% 12%, rgba(21, 128, 61, 0.08) 0%, transparent 48%), radial-gradient(circle at 82% 86%, rgba(11, 59, 36, 0.07) 0%, transparent 50%), #EBF1ED',
+          'radial-gradient(circle at 18% 12%, rgba(21, 128, 61, 0.06) 0%, transparent 48%), radial-gradient(circle at 82% 86%, rgba(11, 59, 36, 0.05) 0%, transparent 50%), #F2F6F3',
       }}
     >
+      {/* Seamless discreet Vitrine WhatsApp-doodle wallpaper across the entire viewport */}
+      {subtleWallpaperUrl && (
+        <div
+          className="fixed inset-0 z-0 pointer-events-none select-none bg-cover bg-center bg-no-repeat"
+          style={{
+            backgroundImage: `url("${subtleWallpaperUrl}")`,
+            opacity: 0.16,
+          }}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Centered Editorial Mobile-First Mini-Site Sheet */}
-      <main className="relative w-full max-w-[464px] bg-[#FAFBF9] sm:rounded-[2.25rem] sm:shadow-[0_24px_70px_rgba(10,41,24,0.14)] sm:border sm:border-[#0B3B24]/10 overflow-hidden flex flex-col">
-        {/* Discreet WhatsApp-doodle community wallpaper behind the light content sections */}
-        {subtleWallpaperUrl && (
-          <div
-            className="absolute inset-0 z-0 pointer-events-none select-none bg-repeat bg-top"
-            style={{
-              backgroundImage: `url("${subtleWallpaperUrl}")`,
-              backgroundSize: '464px auto',
-              opacity: 0.2,
-            }}
-            aria-hidden="true"
-          />
-        )}
+      <main className="relative z-10 w-full max-w-[464px] bg-[#FAFBF9]/80 backdrop-blur-[0.5px] sm:rounded-[2.25rem] sm:shadow-[0_24px_70px_rgba(10,41,24,0.14)] sm:border sm:border-[#0B3B24]/10 overflow-hidden flex flex-col">
 
         {/* TOP SECTION: Hero Header following /site video header + lively floating tags + editorial lockup */}
         <div className="relative z-10 p-3.5 sm:p-4 pb-0">

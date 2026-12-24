@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
@@ -116,7 +116,7 @@ const PARTICIPATION_PLANS: ParticipationPlan[] = [
 const AD_PLANS: AdPlan[] = [
   {
     key: 'logoDestaque',
-    name: 'Logo em Destaque na Página',
+    name: 'Logo em Destaque na Página/Site Oficial',
     slotsLabel: '12 espaços disponíveis',
     price: '49,90',
     period: '/mês',
@@ -134,7 +134,7 @@ const AD_PLANS: AdPlan[] = [
   },
   {
     key: 'anuncioP',
-    name: 'Anúncio P',
+    name: 'Espaço Start',
     slotsLabel: '3 espaços disponíveis',
     price: '147,00',
     period: '/mês',
@@ -143,7 +143,7 @@ const AD_PLANS: AdPlan[] = [
     dimensions: '800 × 450 px (16:9 horizontal)',
     description:
       'Espaço publicitário dedicado em formato P no Site Oficial com arte da marca, texto de apresentação e botão de ação direta.',
-    ctaLabel: 'Reservar Anúncio P',
+    ctaLabel: 'Reservar Espaço Start',
     highlights: [
       'Inserção no espaço comercial P do Site Oficial',
       'Inserção no Link da Bio do Instagram',
@@ -152,7 +152,7 @@ const AD_PLANS: AdPlan[] = [
   },
   {
     key: 'anuncioM',
-    name: 'Anúncio M',
+    name: 'Espaço Plus',
     slotsLabel: '2 espaços disponíveis',
     price: '297,00',
     period: '/mês',
@@ -161,7 +161,7 @@ const AD_PLANS: AdPlan[] = [
     dimensions: '1000 × 600 px (5:3 horizontal)',
     description:
       'Espaço de destaque intermediário (formato M em 2 colunas) com maior presença visual e alto impacto para sua campanha.',
-    ctaLabel: 'Reservar Anúncio M',
+    ctaLabel: 'Reservar Espaço Plus',
     highlights: [
       'Inserção em destaque formato M no Site Oficial',
       'Inserção no Link da Bio do Instagram',
@@ -170,7 +170,7 @@ const AD_PLANS: AdPlan[] = [
   },
   {
     key: 'anuncioG',
-    name: 'Anúncio G',
+    name: 'Espaço Prime',
     slotsLabel: '1 espaço exclusivo',
     price: '547,00',
     period: '/mês',
@@ -180,7 +180,7 @@ const AD_PLANS: AdPlan[] = [
     description:
       'Máxima visibilidade: o único banner principal formato G em largura total no Site Oficial combinado com presença no Link da Bio.',
     exclusive: true,
-    ctaLabel: 'Reservar Anúncio G Exclusivo',
+    ctaLabel: 'Reservar Espaço Prime',
     highlights: [
       'Exclusividade: apenas 1 espaço G em banner principal no Site',
       'Inserção privilegiada no Link da Bio do Instagram',
@@ -234,6 +234,19 @@ export const SalesPage: React.FC<SalesPageProps> = ({ settings, onNavigate }) =>
     }
     return instagramUrl;
   };
+
+  const footerWordmarkWords = useMemo(() => {
+    const raw = brandName.trim();
+    let globalIdx = 0;
+    return raw.split(/\s+/).map((word) => {
+      const chars = Array.from(word).map((char) => ({
+        char,
+        idx: globalIdx++,
+      }));
+      globalIdx++;
+      return { word, chars };
+    });
+  }, [brandName]);
 
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
@@ -679,39 +692,50 @@ export const SalesPage: React.FC<SalesPageProps> = ({ settings, onNavigate }) =>
       </section>
 
       {/* ==================== BLOCO DE AUTORIDADE & CITAÇÃO EDITORIAL ==================== */}
-      <section className="relative z-10 py-14 sm:py-20 px-5 sm:px-8 bg-white border-b border-[#0B3B24]/10">
+      <section className="relative z-10 py-14 sm:py-20 px-5 sm:px-8 bg-[#F4F8F5] border-b border-[#0B3B24]/10">
         <div className="max-w-5xl mx-auto">
-          <div className="max-w-3xl mx-auto text-center">
-            <p className="text-[11px] font-extrabold uppercase tracking-[0.24em] text-[#15803D]">
-              Por que fazer parte · Autoridade &amp; Rede Real
-            </p>
-
-            <div className="mt-5 mb-4 flex justify-center">
-              <span className="w-11 h-11 rounded-2xl bg-[#ECFDF3] border border-[#15803D]/20 text-[#15803D] flex items-center justify-center">
-                <Quote size={20} strokeWidth={2} />
-              </span>
+          <div className="max-w-3xl mx-auto text-center space-y-6">
+            <div className="inline-flex items-center justify-center gap-4 sm:gap-5 mx-auto">
+              <div className="w-[76px] h-[76px] sm:w-[86px] sm:h-[86px] rounded-2xl bg-white border-2 border-[#0B3B24]/25 p-1.5 shadow-[0_6px_18px_rgba(11,59,36,0.08)] overflow-hidden flex items-center justify-center shrink-0">
+                <img
+                  src={brandLogo}
+                  alt={brandName}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <div className="text-left">
+                <h2 className="font-serif font-bold text-[1.75rem] sm:text-[2.2rem] text-[#0B3B24] leading-tight">
+                  Por que fazer parte
+                </h2>
+                <p className="text-[10.5px] sm:text-[11px] font-extrabold uppercase tracking-[0.22em] text-[#15803D] mt-1">
+                  Autoridade &amp; Rede Real · {cityLabel}
+                </p>
+              </div>
             </div>
 
-            <blockquote
-              className="font-serif font-bold text-[1.5rem] sm:text-3xl lg:text-[2.1rem] leading-[1.24] text-[#0B3B24] tracking-tight"
-              style={{ textWrap: 'balance' }}
-            >
-              &ldquo;Empreender sozinha exige o dobro de esforço para chegar metade do caminho.
-              Quando você caminha em uma rede curada de mulheres que indicam, confiam e fazem
-              negócios juntas, sua marca cresce com autoridade todos os dias.&rdquo;
-            </blockquote>
+            <div className="rounded-[1.75rem] bg-white border border-[#0B3B24]/12 px-6 sm:px-10 py-7 sm:py-9 space-y-3.5 shadow-[0_10px_32px_rgba(11,59,36,0.06)]">
+              <div className="flex justify-center text-[#15803D]">
+                <Quote size={26} strokeWidth={1.7} />
+              </div>
+              <blockquote className="font-serif italic text-[1.18rem] sm:text-[1.42rem] lg:text-[1.55rem] leading-[1.6] text-[#143D28]">
+                &ldquo;Empreender sozinha exige o dobro de esforço para chegar na metade do caminho.
+                Quando você caminha em uma rede curada de mulheres que indicam, confiam e fazem
+                negócios juntas, sua marca cresce com autoridade todos os dias.&rdquo;
+              </blockquote>
+            </div>
 
-            <p className="mt-5 text-sm sm:text-[15.5px] leading-relaxed text-[#3F594B] max-w-2xl mx-auto">
-              O <strong className="text-[#0B3B24]">{brandName}</strong> nasceu para ser muito mais
+            <p className="text-[14.5px] sm:text-[15.5px] leading-relaxed text-[#395244] max-w-2xl mx-auto">
+              O <strong className="text-[#0C261A]">{brandName}</strong> nasceu para ser muito mais
               do que um grupo de mensagens: é um ecossistema estruturado em{' '}
-              <strong className="text-[#0B3B24]">{cityLabel}</strong> que transforma visibilidade
+              <strong className="text-[#0C261A]">{cityLabel}</strong> que transforma visibilidade
               digital, indicações qualificadas e encontros presenciais em resultados reais para o
               seu negócio.
             </p>
           </div>
 
           <div className="mt-10 pt-8 border-t border-[#0B3B24]/10 grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-6">
-            <div className="rounded-2xl bg-[#F6FAF7] border border-[#0B3B24]/10 p-5 text-center sm:text-left">
+            <div className="rounded-2xl bg-white border border-[#0B3B24]/12 p-5 text-center shadow-[0_4px_16px_rgba(11,59,36,0.04)]">
               <p className="font-serif font-bold text-2xl sm:text-[1.7rem] text-[#0B3B24] leading-none">
                 +300 empreendedoras
               </p>
@@ -721,7 +745,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ settings, onNavigate }) =>
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#F6FAF7] border border-[#0B3B24]/10 p-5 text-center sm:text-left">
+            <div className="rounded-2xl bg-white border border-[#0B3B24]/12 p-5 text-center shadow-[0_4px_16px_rgba(11,59,36,0.04)]">
               <p className="font-serif font-bold text-2xl sm:text-[1.7rem] text-[#0B3B24] leading-none">
                 Visibilidade 24h
               </p>
@@ -731,7 +755,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ settings, onNavigate }) =>
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#F6FAF7] border border-[#0B3B24]/10 p-5 text-center sm:text-left">
+            <div className="rounded-2xl bg-white border border-[#0B3B24]/12 p-5 text-center shadow-[0_4px_16px_rgba(11,59,36,0.04)]">
               <p className="font-serif font-bold text-2xl sm:text-[1.7rem] text-[#0B3B24] leading-none">
                 Conexões que vendem
               </p>
@@ -1038,7 +1062,7 @@ export const SalesPage: React.FC<SalesPageProps> = ({ settings, onNavigate }) =>
                   className={`rounded-[1.75rem] p-5 xl:p-6 flex flex-col justify-between transition-colors ${
                     isExclusive
                       ? 'bg-gradient-to-br from-[#124B2E] to-[#0B321E] border-2 border-[#4ADE80] shadow-[0_22px_54px_rgba(0,0,0,0.3)]'
-                      : 'bg-white/[0.06] border border-white/15 hover:border-white/25'
+                      : 'bg-white/[0.06] border border-white/80 hover:border-white'
                   }`}
                 >
                   <div>
@@ -1294,6 +1318,42 @@ export const SalesPage: React.FC<SalesPageProps> = ({ settings, onNavigate }) =>
             >
               <Globe size={16} />
             </button>
+          </div>
+
+          {/* Kinetic Animated Display Wordmark — same smooth autonomous wave motion as /site footer */}
+          <div className="relative py-3 sm:py-4 flex items-center justify-center overflow-visible">
+            <p
+              style={{
+                fontSize: 'clamp(2.4rem, 7.6vw, 5.2rem)',
+              }}
+              aria-label={brandName}
+              className="font-display-condensed uppercase text-center text-[#F7F5EE] tracking-[-0.015em] leading-[0.95] select-none flex flex-wrap items-center justify-center gap-x-[0.22em] gap-y-[0.06em]"
+            >
+              {footerWordmarkWords.map((wordObj, wIdx) => (
+                <span
+                  key={`${wordObj.word}-${wIdx}`}
+                  className="inline-flex items-baseline whitespace-nowrap"
+                >
+                  {wordObj.chars.map(({ char, idx }) => (
+                    <motion.span
+                      key={idx}
+                      animate={{
+                        y: ['0em', '-0.11em', '0.04em', '0em'],
+                      }}
+                      transition={{
+                        duration: 2.9,
+                        repeat: Infinity,
+                        ease: 'easeInOut',
+                        delay: idx * 0.085,
+                      }}
+                      className="inline-block will-change-transform"
+                    >
+                      {char}
+                    </motion.span>
+                  ))}
+                </span>
+              ))}
+            </p>
           </div>
 
           <div className="border-t border-white/15 pt-5 flex flex-col items-center gap-2">

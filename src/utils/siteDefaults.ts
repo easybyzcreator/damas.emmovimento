@@ -99,3 +99,16 @@ export const DEFAULT_PARTNER_CONTENT = {
   text: 'Tecnologia e experiência digital desenvolvidas sob medida para dar vida ao ecossistema Damas em movimento — integrando a Vitrine Pública, o Clube exclusivo das membras e a gestão profissional da comunidade.',
   ctaLabel: 'Conhecer a Easy Byz',
 };
+
+export const DEFAULT_EXCELLENCE_SEAL_IMAGE =
+  'https://raw.githubusercontent.com/easybyzcreator/imagens/81cd884949d52a7d15b395477521c1dcd622a895/selo%20damas%20de%20excelencia.png';
+
+export const DEFAULT_EXCELLENCE_SEAL_CONTENT = {
+  kicker: 'Certificação Oficial de Atendimento',
+  title: 'Selo Damas de Excelência',
+  shortSummary:
+    'Marcas com o Selo Damas de Excelência concluíram nossa capacitação oficial em atendimento ao cliente e foram aprovadas na avaliação de qualidade da comunidade.',
+  fullDescription:
+    'Mais do que visibilidade, valorizamos a experiência real de quem compra das nossas empreendedoras. O Selo Damas de Excelência identifica as marcas da comunidade que concluíram integralmente nossas aulas de excelência no atendimento ao cliente e atingiram aprovação na avaliação oficial — garantindo confiança, cuidado e profissionalismo do primeiro contato ao pós-venda.',
+};
+

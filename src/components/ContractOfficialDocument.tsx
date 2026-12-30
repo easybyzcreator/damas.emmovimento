@@ -264,7 +264,10 @@ export const ContractOfficialDocument: React.FC<ContractOfficialDocumentProps> =
                 Modalidade Assinalada
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                {STANDARD_CONTRACT_PLAN_KEYS.map((key) => {
+                {(contract.planKey === 'comunidade'
+                  ? (['comunidade', ...STANDARD_CONTRACT_PLAN_KEYS] as const)
+                  : STANDARD_CONTRACT_PLAN_KEYS
+                ).map((key) => {
                   const preset = CONTRACT_PLAN_PRESETS[key];
                   const isChecked = contract.planKey === key;
                   return (

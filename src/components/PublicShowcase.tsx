@@ -14,7 +14,10 @@ import {
   Calendar,
   Clock,
   CheckCircle2,
+  Star,
+  ShieldCheck,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import {
   AppRoute,
   BrandProfile,
@@ -22,6 +25,7 @@ import {
   CommunityEvent,
   CommunitySettings,
 } from '../types';
+import { api } from '../services/apiClient';
 import {
   buildInstagramUrl,
   buildWhatsAppUrl,
@@ -31,6 +35,50 @@ import {
 import { PwaInstallBanner } from './PwaInstallBanner';
 import { PreRegisterModal } from './PreRegisterModal';
 import { WhatsAppIcon } from './WhatsAppIcon';
+import {
+  DEFAULT_EXCELLENCE_SEAL_CONTENT,
+  DEFAULT_EXCELLENCE_SEAL_IMAGE,
+} from '../utils/siteDefaults';
+
+interface PublicVitrineSponsor {
+  id: string;
+  slotNumber: number;
+  name: string;
+  image: string;
+  url: string;
+  active: boolean;
+}
+
+function getOrCreateVisitorRateKey(): string {
+  try {
+    const key = 'damas_visitor_rate_key';
+    const existing = window.localStorage.getItem(key);
+    if (existing && existing.length >= 8) return existing;
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `vis_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    window.localStorage.setItem(key, generated);
+    return generated;
+  } catch {
+    return `vis_${Date.now().toString(36)}`;
+  }
+}
+
+function loadSavedUserRatings(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem('damas_user_brand_ratings');
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function formatStarAvgBr(avg: number): string {
+  return avg.toFixed(1).replace('.', ',');
+}
 
 interface PublicShowcaseProps {
   settings: CommunitySettings;
@@ -75,6 +123,80 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
   const [preRegOpen, setPreRegOpen] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(24);
   const categoryMenuRef = useRef<HTMLDivElement>(null);
+
+  // Etapa 2: 6 Patrocinadores da Vitrine + Selo Damas de Excelência + Avaliações 5 estrelas
+  const [vitrineSponsors, setVitrineSponsors] = useState<PublicVitrineSponsor[]>([]);
+  const [showEmptySponsorSlots, setShowEmptySponsorSlots] = useState<boolean>(true);
+  const [sealImage, setSealImage] = useState<string>(DEFAULT_EXCELLENCE_SEAL_IMAGE);
+  const [sealName, setSealName] = useState<string>('Selo Damas de Excelência');
+  const [userRatings, setUserRatings] = useState<Record<string, number>>(() => loadSavedUserRatings());
+  const [liveRatingAvgs, setLiveRatingAvgs] = useState<Record<string, number>>({});
+  const [hoverRating, setHoverRating] = useState<{ brandId: string; star: number } | null>(null);
+  const [ratingBusyBrandId, setRatingBusyBrandId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .publicGetVitrineExtras()
+      .then((res) => {
+        if (cancelled) return;
+        setVitrineSponsors(Array.isArray(res.sponsors) ? res.sponsors.slice(0, 6) : []);
+        setShowEmptySponsorSlots(res.showEmptySlots !== false);
+        setSealImage(res.sealImage || DEFAULT_EXCELLENCE_SEAL_IMAGE);
+        setSealName(res.sealName || 'Selo Damas de Excelência');
+      })
+      .catch(() => {
+        // Silent fallback so Vitrine stays resilient even if extras fail
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleRateBrand = async (brand: BrandProfile, stars: number) => {
+    if (ratingBusyBrandId === brand.id) return;
+    if ((userRatings[brand.id] || 0) > 0) {
+      toast.info('Você já avaliou esta marca neste dispositivo.');
+      return;
+    }
+    setRatingBusyBrandId(brand.id);
+
+    try {
+      const visitorKey = getOrCreateVisitorRateKey();
+      const res = await api.publicRateBrand(brand.id, stars, visitorKey);
+      const nextUserRatings = { ...userRatings, [brand.id]: stars };
+      setUserRatings(nextUserRatings);
+      try {
+        window.localStorage.setItem('damas_user_brand_ratings', JSON.stringify(nextUserRatings));
+      } catch {
+        // Ignore storage quota errors
+      }
+      if (typeof res.ratingAvg === 'number' && res.ratingAvg > 0) {
+        setLiveRatingAvgs((prev) => ({ ...prev, [brand.id]: res.ratingAvg }));
+      }
+      toast.success(`Avaliação de ${stars} ${stars === 1 ? 'estrela' : 'estrelas'} registrada!`);
+    } catch (err: any) {
+      const errData = err?.data;
+      if (err?.status === 409 && errData?.alreadyRated) {
+        const lockedScore = Number(errData.userRating) || stars;
+        const nextUserRatings = { ...userRatings, [brand.id]: lockedScore };
+        setUserRatings(nextUserRatings);
+        try {
+          window.localStorage.setItem('damas_user_brand_ratings', JSON.stringify(nextUserRatings));
+        } catch {
+          // Ignore storage quota errors
+        }
+        if (typeof errData.ratingAvg === 'number' && errData.ratingAvg > 0) {
+          setLiveRatingAvgs((prev) => ({ ...prev, [brand.id]: errData.ratingAvg }));
+        }
+        toast.info('Este dispositivo já avaliou esta marca.');
+      } else {
+        toast.error(err?.message || 'Não foi possível enviar sua avaliação agora.');
+      }
+    } finally {
+      setRatingBusyBrandId(null);
+    }
+  };
 
   useEffect(() => {
     setVisibleLimit(24);
@@ -268,7 +390,7 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
       {/* Sticky Forest-Green Navigation Bar */}
       <div className="sticky top-0 z-40 w-full bg-[#0B3B24]/95 backdrop-blur-md border-b border-white/10 shadow-sm">
         <div className="max-w-4xl mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
-          {/* Left: Áreas Dropdown */}
+          {/* Left: Segmentos Dropdown */}
           <div ref={categoryMenuRef} className="relative">
             <button
               type="button"
@@ -276,7 +398,7 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
               className="min-h-[38px] px-4 py-1.5 rounded-full border border-white/20 bg-white/10 hover:bg-white/18 text-white shadow-xs flex items-center gap-2 text-xs font-bold tracking-wide transition-all cursor-pointer active:scale-95"
             >
               <MenuIcon size={15} strokeWidth={2.3} className="text-[#4ADE80]" />
-              <span>Áreas</span>
+              <span>Segmentos</span>
               <ChevronDown
                 size={13}
                 className={`transition-transform duration-200 ${categoryMenuOpen ? 'rotate-180' : ''}`}
@@ -303,7 +425,7 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
                         : 'text-[#0C261A] hover:bg-[#F4F7F5]'
                     }`}
                   >
-                    <span>Todas as Áreas</span>
+                    <span>Todos os Segmentos</span>
                     <span className="text-[10px] opacity-75">{brands.length}</span>
                   </button>
                   {activeCategories.map((cat) => {
@@ -419,7 +541,7 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
                   className="px-3.5 py-1.5 rounded-full text-xs font-bold border border-[#4ADE80]/50 bg-white/12 text-white flex items-center gap-1.5 cursor-pointer hover:bg-white/20 transition-colors"
                 >
                   <span>
-                    Área: {categories.find((c) => c.id === selectedCategoryId)?.title || 'Selecionada'}
+                    Segmento: {categories.find((c) => c.id === selectedCategoryId)?.title || 'Selecionado'}
                   </span>
                   <X size={12} />
                 </button>
@@ -446,7 +568,7 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
                 ? 'Ainda não há marcas cadastradas na vitrine'
                 : searchQuery.trim()
                   ? `Nenhuma marca encontrada para "${searchQuery.trim()}".`
-                  : 'Nenhuma marca cadastrada nesta área ainda.'}
+                  : 'Nenhuma marca cadastrada neste segmento ainda.'}
             </p>
             <p className="text-xs text-[#435D50]">
               {brands.length === 0
@@ -485,6 +607,14 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
                     brand.whatsapp,
                     `Olá ${brand.ownerName}! Te encontrei na vitrine da comunidade Damas em movimento e gostaria de saber mais sobre a ${brand.brandName}.`
                   );
+                  const displayAvg =
+                    liveRatingAvgs[brand.id] !== undefined
+                      ? liveRatingAvgs[brand.id]
+                      : Number(brand.ratingAvg) || 0;
+                  const myStar = userRatings[brand.id] || 0;
+                  const hoveredStar = hoverRating?.brandId === brand.id ? hoverRating.star : 0;
+                  const activeStarLevel = hoveredStar || myStar;
+
                   return (
                     <motion.article
                       key={brand.id}
@@ -494,15 +624,52 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
                       className="min-w-0 overflow-hidden rounded-3xl border-2 border-dashed border-[#15803D]/35 hover:border-[#15803D]/65 bg-white p-2.5 sm:p-3.5 shadow-sm hover:shadow-xl transition-all cursor-pointer flex flex-col justify-between"
                     >
                       <div className="min-w-0">
-                        {/* 1:1 Square Brand Photo on Crisp White with Strong Border */}
-                        <div className="w-full aspect-square rounded-2xl overflow-hidden border-2 border-[#0B3B24]/45 bg-white mb-2.5 shadow-xs">
-                          <img
-                            src={brand.logo || '/icon-512.png'}
-                            alt={brand.brandName}
-                            className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
-                            loading="lazy"
-                            decoding="async"
-                          />
+                        {/* Clean White Top Space (Stars on Left) + 1:1 Logo Box + Gently Overlapping Top-Right Seal */}
+                        <div className="relative mb-2.5">
+                          <div className="h-7 sm:h-8 mb-1 px-0.5 flex items-center justify-start">
+                            {displayAvg > 0 && (
+                              <span
+                                title={`Nota média ${formatStarAvgBr(displayAvg)} de 5`}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFFBEB] border border-[#F59E0B]/55 text-[#92400E] text-[10.5px] sm:text-[11px] font-extrabold tabular-nums shadow-2xs"
+                              >
+                                <Star size={11} className="fill-[#F59E0B] text-[#F59E0B] shrink-0" />
+                                <span>{formatStarAvgBr(displayAvg)}</span>
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="w-full aspect-square rounded-2xl overflow-hidden border-2 border-[#0B3B24]/45 bg-white shadow-xs">
+                            <img
+                              src={brand.logo || '/icon-512.png'}
+                              alt={brand.brandName}
+                              className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
+                              loading="lazy"
+                              decoding="async"
+                            />
+                          </div>
+
+                          {/* Selo Damas de Excelência — Same size medallion anchored in top strip, kissing only the top-right corner of the logo */}
+                          {brand.excellenceSeal &&
+                            (sealImage ? (
+                              <div
+                                title={sealName}
+                                className="absolute -top-0.5 -right-0.5 sm:-top-1 sm:-right-1 z-10 w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-white p-[2.5px] shadow-[0_6px_16px_rgba(11,59,36,0.28)] ring-2 ring-[#C59B27]/85 flex items-center justify-center pointer-events-none"
+                              >
+                                <img
+                                  src={sealImage}
+                                  alt={sealName}
+                                  className="w-full h-full rounded-full object-contain"
+                                />
+                              </div>
+                            ) : (
+                              <span
+                                title={sealName}
+                                className="absolute top-1 right-1 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0B3B24]/95 text-[#ECFDF5] border border-[#25D366]/70 text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider shadow-sm"
+                              >
+                                <ShieldCheck size={11} className="text-[#4ADE80] shrink-0" />
+                                <span>Excelência</span>
+                              </span>
+                            ))}
                         </div>
 
                         <div className="px-0.5 space-y-1 text-center min-w-0">
@@ -518,28 +685,88 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
                         </div>
                       </div>
 
-                      <div className="pt-3 mt-1.5 grid grid-cols-2 gap-2">
-                        <a
-                          href={waLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                      <div className="pt-3 mt-1.5 space-y-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          <a
+                            href={waLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label={`Falar com ${brand.brandName} no WhatsApp`}
+                            title="Falar no WhatsApp"
+                            className="h-10 px-3 rounded-full flex items-center justify-center shadow-xs transition-all active:scale-95 bg-[#25D366] hover:bg-[#1ebe5d] text-white"
+                          >
+                            <WhatsAppIcon size={20} className="text-white" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedBrand(brand);
+                            }}
+                            className="h-10 px-3 rounded-full border-2 border-[#0B3B24]/30 bg-[#F4F8F5] hover:bg-[#E7F2EB] hover:border-[#0B3B24]/50 text-[#0B3B24] text-[11px] font-extrabold uppercase tracking-wider flex items-center justify-center transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+                          >
+                            Ver +
+                          </button>
+                        </div>
+
+                        {/* Interactive 5-Star Rating Row (1 rating per device per brand) */}
+                        <div
                           onClick={(e) => e.stopPropagation()}
-                          aria-label={`Falar com ${brand.brandName} no WhatsApp`}
-                          title="Falar no WhatsApp"
-                          className="h-10 px-3 rounded-full flex items-center justify-center shadow-xs transition-all active:scale-95 bg-[#25D366] hover:bg-[#1ebe5d] text-white"
+                          onMouseLeave={() =>
+                            setHoverRating((prev) => (prev?.brandId === brand.id ? null : prev))
+                          }
+                          className="pt-2 border-t border-[#0B3B24]/10 flex flex-col items-center gap-0.5"
                         >
-                          <WhatsAppIcon size={20} className="text-white" />
-                        </a>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedBrand(brand);
-                          }}
-                          className="h-10 px-3 rounded-full border-2 border-[#0B3B24]/30 bg-[#F4F8F5] hover:bg-[#E7F2EB] hover:border-[#0B3B24]/50 text-[#0B3B24] text-[11px] font-extrabold uppercase tracking-wider flex items-center justify-center transition-all active:scale-95 cursor-pointer whitespace-nowrap"
-                        >
-                          Ver +
-                        </button>
+                          <div
+                            className="flex items-center justify-center gap-0.5 sm:gap-1"
+                            role="radiogroup"
+                            aria-label={`Avaliar ${brand.brandName}`}
+                          >
+                            {[1, 2, 3, 4, 5].map((star) => {
+                              const alreadyRated = myStar > 0;
+                              const filled = star <= (alreadyRated ? myStar : activeStarLevel);
+                              return (
+                                <button
+                                  key={star}
+                                  type="button"
+                                  disabled={ratingBusyBrandId === brand.id}
+                                  onMouseEnter={() => {
+                                    if (!alreadyRated) setHoverRating({ brandId: brand.id, star });
+                                  }}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleRateBrand(brand, star);
+                                  }}
+                                  aria-label={
+                                    alreadyRated
+                                      ? `Você já avaliou ${brand.brandName} com ${myStar} estrelas`
+                                      : `Dar ${star} ${star === 1 ? 'estrela' : 'estrelas'} para ${brand.brandName}`
+                                  }
+                                  className={`p-0.5 transition-transform disabled:opacity-50 ${
+                                    alreadyRated
+                                      ? 'cursor-default'
+                                      : 'cursor-pointer hover:scale-115 active:scale-95'
+                                  }`}
+                                >
+                                  <Star
+                                    size={15}
+                                    className={
+                                      filled
+                                        ? 'fill-[#F59E0B] text-[#F59E0B]'
+                                        : alreadyRated
+                                          ? 'text-[#CBD7D0]'
+                                          : 'text-[#9BB0A5] hover:text-[#F59E0B]'
+                                    }
+                                  />
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <span className="text-[10px] font-semibold text-[#5B7367] leading-none">
+                            {myStar > 0 ? `Avaliação enviada (${myStar}/5)` : 'Avalie esta marca'}
+                          </span>
+                        </div>
                       </div>
                     </motion.article>
                   );
@@ -564,6 +791,127 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
             </p>
           </div>
         )}
+
+        {/* Selo Damas de Excelência — Explanatory Trust Block on the Vitrine */}
+        <section className="rounded-3xl border-2 border-[#0B3B24]/25 bg-white/95 p-5 sm:p-6 shadow-md">
+          <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6">
+            <div className="w-28 h-28 sm:w-32 sm:h-32 shrink-0 rounded-2xl border border-[#0B3B24]/15 bg-[#FAFDFB] p-2 flex items-center justify-center shadow-xs">
+              <img
+                src={sealImage || DEFAULT_EXCELLENCE_SEAL_IMAGE}
+                alt={sealName || DEFAULT_EXCELLENCE_SEAL_CONTENT.title}
+                referrerPolicy="no-referrer"
+                loading="lazy"
+                decoding="async"
+                className="w-full h-full object-contain"
+              />
+            </div>
+            <div className="flex-1 text-center sm:text-left space-y-1.5">
+              <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#15803D]">
+                <ShieldCheck size={13} />
+                <span>{DEFAULT_EXCELLENCE_SEAL_CONTENT.kicker}</span>
+              </span>
+              <h2 className="text-xl sm:text-2xl font-serif font-bold text-[#0C261A] leading-tight">
+                {sealName || DEFAULT_EXCELLENCE_SEAL_CONTENT.title}
+              </h2>
+              <p className="text-xs sm:text-sm leading-relaxed text-[#435D50]">
+                {DEFAULT_EXCELLENCE_SEAL_CONTENT.shortSummary} Você também pode avaliar cada marca com até 5 estrelas direto no card!
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* 6 Patrocinadores Oficiais — Highlight Card directly above the Green CTA Box */}
+        {(() => {
+          const liveCount = vitrineSponsors.filter((s) => s.active && s.image).length;
+          if (liveCount === 0 && !showEmptySponsorSlots) return null;
+          const displaySlots: PublicVitrineSponsor[] = Array.from({ length: 6 }, (_, idx) => {
+            const found = vitrineSponsors[idx];
+            return (
+              found || {
+                id: `vit_spon_${idx + 1}`,
+                slotNumber: idx + 1,
+                name: '',
+                image: '',
+                url: '',
+                active: false,
+              }
+            );
+          });
+          const adminWa = buildWhatsAppUrl(
+            settings.adminWhatsapp || settings.joinQuestionnaireWhatsapp || '',
+            'Olá! Tenho interesse em patrocinar um espaço na Vitrine Oficial do Damas em movimento.'
+          );
+
+          return (
+            <section className="rounded-3xl border-2 border-[#0B3B24]/25 bg-white/95 p-5 sm:p-6 shadow-md space-y-4">
+              <div className="text-center space-y-1">
+                <span className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-[#15803D] block">
+                  Apoio Oficial da Vitrine
+                </span>
+                <h2 className="text-xl sm:text-2xl font-serif font-bold text-[#0C261A] tracking-tight">
+                  Patrocinadores em Destaque
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {displaySlots.map((slot) => {
+                  const isLive = Boolean(slot.active && slot.image);
+                  const safeUrl = sanitizeExternalUrl(slot.url);
+
+                  if (isLive) {
+                    const cardInner = (
+                      <div className="aspect-[16/10] w-full rounded-2xl border-2 border-[#0B3B24]/18 hover:border-[#25D366] bg-white overflow-hidden shadow-xs hover:shadow-md transition-all flex items-center justify-center p-1.5">
+                        <img
+                          src={slot.image}
+                          alt={slot.name || `Patrocinador ${slot.slotNumber}`}
+                          className="w-full h-full object-contain rounded-xl transition-transform duration-300 group-hover:scale-[1.03]"
+                          loading="lazy"
+                          decoding="async"
+                        />
+                      </div>
+                    );
+
+                    return safeUrl ? (
+                      <a
+                        key={slot.id}
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={slot.name || `Patrocinador ${slot.slotNumber}`}
+                        className="group block cursor-pointer"
+                      >
+                        {cardInner}
+                      </a>
+                    ) : (
+                      <div key={slot.id} className="group">
+                        {cardInner}
+                      </div>
+                    );
+                  }
+
+                  if (!showEmptySponsorSlots) return null;
+
+                  return (
+                    <a
+                      key={slot.id}
+                      href={adminWa}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="aspect-[16/10] w-full rounded-2xl border-2 border-dashed border-[#15803D]/35 hover:border-[#15803D]/70 bg-[#F6FAF7] hover:bg-[#EDF6F0] transition-colors flex flex-col items-center justify-center text-center px-2 py-2 gap-0.5 cursor-pointer"
+                    >
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#0B3B24]">
+                        Sua marca aqui
+                      </span>
+                      <span className="text-[10px] font-medium text-[#435D50]">
+                        Espaço patrocinador
+                      </span>
+                    </a>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* Pre-Registration CTA Card ("Você é mulher empreendedora?") — matching /site green CTA block */}
         <section
@@ -624,27 +972,73 @@ export const PublicShowcase: React.FC<PublicShowcaseProps> = ({
               </button>
 
               <div className="p-5 sm:p-6 overflow-y-auto space-y-4">
-                {/* Compact Header: Square Logo beside Brand Info */}
-                <div className="flex items-center gap-4 pr-8">
-                  <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-2xl overflow-hidden border-2 border-[#0B3B24]/50 bg-white shadow-xs">
+                {/* Compact Header: Square Logo beside Brand Info with full-width balanced wrapping */}
+                <div className="flex items-start gap-3 sm:gap-4">
+                  <div className="w-[72px] h-[72px] sm:w-24 sm:h-24 shrink-0 rounded-2xl overflow-hidden border-2 border-[#0B3B24]/50 bg-white shadow-xs mt-0.5">
                     <img
                       src={selectedBrand.logo || '/icon-512.png'}
                       alt={selectedBrand.brandName}
                       className="w-full h-full object-cover"
                     />
                   </div>
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#15803D] block truncate">
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[10px] font-bold uppercase tracking-widest text-[#15803D] block truncate pr-9">
                       {selectedBrand.categoryName || 'Damas em movimento'}
                     </span>
-                    <h3 className="text-xl sm:text-2xl font-playfair font-bold tracking-tight text-[#0C261A] leading-tight mt-0.5">
+                    <h3
+                      className="text-lg sm:text-2xl font-playfair font-bold tracking-tight text-[#0C261A] leading-snug mt-0.5 pr-7 sm:pr-8"
+                      style={{ textWrap: 'balance' }}
+                    >
                       {selectedBrand.brandName}
                     </h3>
-                    <p className="text-xs sm:text-sm font-medium mt-0.5 text-[#435D50]">
-                      por <strong className="text-[#0C261A]">{selectedBrand.ownerName}</strong>
-                    </p>
+                    <div className="flex items-center flex-wrap gap-2 mt-1">
+                      <p className="text-xs sm:text-sm font-medium text-[#435D50]">
+                        por <strong className="text-[#0C261A]">{selectedBrand.ownerName}</strong>
+                      </p>
+                      {(() => {
+                        const avg =
+                          liveRatingAvgs[selectedBrand.id] !== undefined
+                            ? liveRatingAvgs[selectedBrand.id]
+                            : Number(selectedBrand.ratingAvg) || 0;
+                        if (avg <= 0) return null;
+                        return (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFFBEB] border border-[#F59E0B]/50 text-[#92400E] text-xs font-extrabold tabular-nums shadow-2xs">
+                            <Star size={12} className="fill-[#F59E0B] text-[#F59E0B]" />
+                            <span>{formatStarAvgBr(avg)}</span>
+                          </span>
+                        );
+                      })()}
+                    </div>
                   </div>
                 </div>
+
+                {/* Compact Half-Height Selo Damas de Excelência Strip inside opened modal */}
+                {selectedBrand.excellenceSeal && (
+                  <div className="w-full rounded-2xl border border-[#C59B27]/65 bg-gradient-to-r from-[#FFFDF5] via-[#FEF9E7] to-[#F5FAF6] px-3 py-1.5 flex items-center gap-2.5 shadow-xs">
+                    {sealImage ? (
+                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white p-[2px] shadow-sm ring-2 ring-[#C59B27]/85 flex items-center justify-center shrink-0">
+                        <img
+                          src={sealImage}
+                          alt={sealName}
+                          title={sealName}
+                          className="w-full h-full rounded-full object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-9 h-9 rounded-full bg-[#0B3B24] text-[#4ADE80] flex items-center justify-center shrink-0 shadow-xs">
+                        <ShieldCheck size={18} />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="font-serif font-bold text-sm sm:text-[15px] text-[#0B3B24] leading-tight truncate">
+                        {sealName}
+                      </p>
+                      <p className="text-[10.5px] sm:text-[11px] text-[#5B6E64] leading-tight truncate">
+                        Atendimento certificado pela comunidade
+                      </p>
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex flex-wrap gap-2 text-xs text-[#435D50]">
                   {selectedBrand.city && (

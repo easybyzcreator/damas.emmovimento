@@ -23,11 +23,16 @@ import {
   DollarSign,
   Lock,
   LayoutGrid,
+  Award,
+  Sparkles,
+  ShieldCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+  AssociadoBenefitPartner,
   BrandProfile,
   CommunitySettings,
+  MemberRecord,
   SiteAd,
   SiteAdSize,
   SiteArticle,
@@ -45,12 +50,18 @@ import {
   SiteTestimonialsAdminPanel,
 } from './SiteExtrasAdminPanels';
 import { SiteLogoAdsAdminPanel } from './SiteLogoAdsAdminPanel';
+import { AssociadoBenefitsAdminPanel } from './AssociadoBenefitsAdminPanel';
+import { VitrineSponsorsAdminPanel } from './VitrineSponsorsAdminPanel';
+import { ExcellenceSealAdminPanel } from './ExcellenceSealAdminPanel';
 
 export type SiteContentSubTab =
   | 'articles'
   | 'logo_ads'
+  | 'vitrine_sponsors'
   | 'ads'
   | 'associado'
+  | 'benefits_catalog'
+  | 'excellence_seal'
   | 'testimonials'
   | 'founder'
   | 'faq';
@@ -58,6 +69,7 @@ export type SiteContentSubTab =
 interface SiteContentAdminTabProps {
   settings: CommunitySettings;
   brands?: BrandProfile[];
+  members?: MemberRecord[];
   initialSubTab?: SiteContentSubTab;
   onSaveSettingsPatch: (patch: Partial<CommunitySettings>) => Promise<void>;
 }
@@ -151,6 +163,7 @@ function getTodayBr(): string {
 export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
   settings,
   brands = [],
+  members = [],
   initialSubTab,
   onSaveSettingsPatch,
 }) => {
@@ -170,6 +183,7 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
   const [articles, setArticles] = useState<SiteArticle[]>([]);
   const [ads, setAds] = useState<SiteAd[]>([]);
   const [testimonials, setTestimonials] = useState<SiteTestimonial[]>([]);
+  const [benefitPartners, setBenefitPartners] = useState<AssociadoBenefitPartner[]>([]);
 
   // --- ARTICLE FORM ---
   const [editingArticleId, setEditingArticleId] = useState<string | null>(null);
@@ -298,10 +312,20 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
   const loadContent = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.adminListSiteContent();
-      setArticles(res.articles || []);
-      setAds(res.ads || []);
-      setTestimonials(res.testimonials || []);
+      const [siteRes, benefitsRes] = await Promise.allSettled([
+        api.adminListSiteContent(),
+        api.adminListAssociadoBenefits(),
+      ]);
+      if (siteRes.status === 'fulfilled') {
+        setArticles(siteRes.value.articles || []);
+        setAds(siteRes.value.ads || []);
+        setTestimonials(siteRes.value.testimonials || []);
+      } else {
+        toast.error(siteRes.reason?.message || 'Erro ao carregar conteúdo do site.');
+      }
+      if (benefitsRes.status === 'fulfilled') {
+        setBenefitPartners((benefitsRes.value.benefits || []) as AssociadoBenefitPartner[]);
+      }
     } catch (err: any) {
       toast.error(err?.message || 'Erro ao carregar conteúdo do site.');
     } finally {
@@ -594,8 +618,23 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
                 label: `12 Anúncios · Logos (${filledLogoAdsCount}/12)`,
                 icon: LayoutGrid,
               },
+              {
+                id: 'vitrine_sponsors',
+                label: '6 Patrocinadores (Vitrine)',
+                icon: Sparkles,
+              },
               { id: 'ads', label: `Anúncios P / M / G (${ads.length})`, icon: Megaphone },
               { id: 'associado', label: 'Projeto Associado Damas', icon: Handshake },
+              {
+                id: 'benefits_catalog',
+                label: `Benefícios Associado (${benefitPartners.length})`,
+                icon: Award,
+              },
+              {
+                id: 'excellence_seal',
+                label: 'Selo de Excelência',
+                icon: ShieldCheck,
+              },
               {
                 id: 'testimonials',
                 label: `Depoimentos (${testimonials.length})`,
@@ -1813,6 +1852,17 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
         </form>
       )}
 
+      {/* ==================== SUB-TAB 3B: CATÁLOGO BENEFÍCIOS ASSOCIADO ==================== */}
+      {subTab === 'benefits_catalog' && (
+        <AssociadoBenefitsAdminPanel
+          theme={theme}
+          loading={loading}
+          partners={benefitPartners}
+          brands={brands}
+          onChange={setBenefitPartners}
+        />
+      )}
+
       {/* ==================== SUB-TAB 4: DEPOIMENTOS ==================== */}
       {subTab === 'testimonials' && (
         <SiteTestimonialsAdminPanel
@@ -1831,6 +1881,14 @@ export const SiteContentAdminTab: React.FC<SiteContentAdminTabProps> = ({
           brands={brands}
           onSaveSettingsPatch={onSaveSettingsPatch}
         />
+      )}
+
+      {/* ==================== SUB-TAB 1C: 6 PATROCINADORES DA VITRINE ==================== */}
+      {subTab === 'vitrine_sponsors' && <VitrineSponsorsAdminPanel theme={theme} />}
+
+      {/* ==================== SUB-TAB 3C: SELO DAMAS DE EXCELÊNCIA ==================== */}
+      {subTab === 'excellence_seal' && (
+        <ExcellenceSealAdminPanel theme={theme} members={members} />
       )}
 
       {/* ==================== SUB-TAB 6: PERGUNTAS FREQUENTES (FAQ) ==================== */}

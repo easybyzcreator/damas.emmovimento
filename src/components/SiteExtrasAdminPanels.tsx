@@ -22,7 +22,7 @@ import { BrandProfile, CommunitySettings, SiteFaqItem, SiteTestimonial } from '.
 import { BrandTheme } from '../utils/brandTheme';
 import { api } from '../services/apiClient';
 import { compressToWebPFit } from '../utils/imageCompressor';
-import { sanitizeExternalUrl } from '../utils/brDate';
+import { buildTiktokUrl, sanitizeExternalUrl } from '../utils/brDate';
 import {
   DEFAULT_AMBIENT_MUSIC_DRIVE_ID,
   normalizeAdminMusicInput,
@@ -607,7 +607,7 @@ export const SiteFounderPartnerAdminPanel: React.FC<FounderPartnerPanelProps> = 
         siteFooterFacebookUrl: sanitizeExternalUrl(footerFacebookUrl.trim()),
         siteFooterYoutubeUrl: sanitizeExternalUrl(footerYoutubeUrl.trim()),
         siteFooterLinkedinUrl: sanitizeExternalUrl(footerLinkedinUrl.trim()),
-        siteFooterTiktokUrl: sanitizeExternalUrl(footerTiktokUrl.trim()),
+        siteFooterTiktokUrl: buildTiktokUrl(footerTiktokUrl.trim()),
         siteMusicEnabled,
         siteMusicUrl: normalizeAdminMusicInput(siteMusicUrl),
         salesPlanLinks: {
@@ -1297,19 +1297,21 @@ export const SiteFounderPartnerAdminPanel: React.FC<FounderPartnerPanelProps> = 
             <span>Links de Checkout Asaas — Página /querofazerparte</span>
           </h3>
           <p className="text-xs opacity-80 mt-0.5">
-            Cole aqui os links de pagamento do Asaas de cada plano ou anúncio quando estiverem prontos. Enquanto um campo ficar vazio, o botão direciona automaticamente para o seu WhatsApp com o plano já preenchido.
+            Cole aqui os links de pagamento do Asaas. Para os planos de participação, a cliente assina o contrato eletrônico primeiro e, logo ao concluir, é direcionada automaticamente para o link do Asaas configurado abaixo.
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {[
-            { key: 'comunidade', label: 'Plano Comunidade (R$ 43,80/mês)' },
-            { key: 'comunidadeAssociado', label: 'Comunidade + Associado (R$ 58,80/mês)' },
-            { key: 'somenteAssociado', label: 'Somente Associado (R$ 36,90/mês)' },
-            { key: 'logoDestaque', label: 'Logo em Destaque na Página (R$ 49,90/mês)' },
-            { key: 'anuncioP', label: 'Anúncio P — Site + Bio (R$ 147,00/mês)' },
-            { key: 'anuncioM', label: 'Anúncio M — Site + Bio (R$ 297,00/mês)' },
-            { key: 'anuncioG', label: 'Anúncio G — Site + Bio (R$ 547,00/mês)' },
+            {
+              key: 'comunidadeAssociado',
+              label: 'Comunidade + Benefícios de Associado (R$ 58,80/mês) · Pós-contrato',
+            },
+            { key: 'somenteAssociado', label: 'Associado (R$ 36,90/mês) · Pós-contrato' },
+            { key: 'logoDestaque', label: 'Logo em Destaque na Página/Site Oficial (R$ 49,90/mês)' },
+            { key: 'anuncioP', label: 'Espaço Start — Site + Bio (R$ 147,00/mês)' },
+            { key: 'anuncioM', label: 'Espaço Plus — Site + Bio (R$ 297,00/mês)' },
+            { key: 'anuncioG', label: 'Espaço Prime — Site + Bio (R$ 547,00/mês)' },
           ].map((item) => (
             <div key={item.key}>
               <label className="block text-xs font-bold mb-1">{item.label}</label>

@@ -26,6 +26,8 @@ import {
   Globe,
   Tag,
   FileSpreadsheet,
+  Award,
+  ShieldCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -55,6 +57,8 @@ import { PreRegisterModal } from './PreRegisterModal';
 import { exportClubContactsExcel } from '../utils/excelExport';
 import { WhatsAppGroupNotifyModal } from './WhatsAppGroupNotifyModal';
 import { WhatsAppIcon } from './WhatsAppIcon';
+import { ClubExcellenceTab } from './ClubExcellenceTab';
+import { DEFAULT_EXCELLENCE_SEAL_IMAGE } from '../utils/siteDefaults';
 
 const SERVICE_MODE_LABELS: Record<string, string> = {
   presencial: 'Presencial',
@@ -68,7 +72,7 @@ interface MembersClubProps {
   onNavigate: (route: AppRoute) => void;
 }
 
-type ClubTab = 'vitrine_dia' | 'colegas' | 'eventos' | 'minha_marca';
+type ClubTab = 'vitrine_dia' | 'colegas' | 'eventos' | 'minha_marca' | 'selo_excelencia';
 
 function extractSafeUrlFromText(text?: string): string {
   if (!text) return '';
@@ -85,7 +89,10 @@ const DailyPostCard: React.FC<{
   theme: ReturnType<typeof getBrandTheme>;
   isOwn: boolean;
   brandWebsite?: string;
-}> = ({ post, theme, isOwn, brandWebsite }) => {
+  hasExcellenceSeal?: boolean;
+  sealImage?: string;
+  sealName?: string;
+}> = ({ post, theme, isOwn, brandWebsite, hasExcellenceSeal, sealImage, sealName }) => {
   const [slideIdx, setSlideIdx] = useState(0);
   const images = post.images || [];
   const safeIdx = Math.min(slideIdx, Math.max(0, images.length - 1));
@@ -120,12 +127,35 @@ const DailyPostCard: React.FC<{
             style={{ borderColor: '#25D366' }}
           />
           <div className="min-w-0 flex-1">
-            <h3
-              className="font-serif font-bold text-base sm:text-lg leading-snug line-clamp-1"
-              style={{ color: theme.isDark ? '#FFFFFF' : '#0C261A' }}
-            >
-              {post.brandName}
-            </h3>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h3
+                className="font-serif font-bold text-base sm:text-lg leading-snug line-clamp-1"
+                style={{ color: theme.isDark ? '#FFFFFF' : '#0C261A' }}
+              >
+                {post.brandName}
+              </h3>
+              {hasExcellenceSeal &&
+                (sealImage ? (
+                  <div
+                    title={sealName || 'Selo Damas de Excelência'}
+                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white p-[2px] shadow-sm ring-2 ring-[#C59B27]/85 flex items-center justify-center shrink-0"
+                  >
+                    <img
+                      src={sealImage}
+                      alt={sealName || 'Selo Damas de Excelência'}
+                      className="w-full h-full rounded-full object-contain"
+                    />
+                  </div>
+                ) : (
+                  <span
+                    title={sealName || 'Selo Damas de Excelência'}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#0B3B24] text-[#ECFDF5] border border-[#25D366]/60 text-[9px] font-extrabold uppercase tracking-wider shrink-0"
+                  >
+                    <ShieldCheck size={10} className="text-[#4ADE80]" />
+                    <span>Excelência</span>
+                  </span>
+                ))}
+            </div>
             <p
               className="text-xs sm:text-[13px] leading-snug truncate mt-0.5"
               style={{ color: theme.isDark ? '#C7D6CE' : '#435D50' }}
@@ -303,6 +333,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
   // Directory search & detail modal
   const [dirSearch, setDirSearch] = useState('');
   const [dirCatId, setDirCatId] = useState('all');
+  const [dirSealOnly, setDirSealOnly] = useState(false);
   const [visibleDirLimit, setVisibleDirLimit] = useState(24);
   const [selectedDirectoryBrand, setSelectedDirectoryBrand] = useState<BrandProfile | null>(null);
 
@@ -339,6 +370,25 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
   const [justPublishedPost, setJustPublishedPost] = useState(false);
   const [waNotifyOpen, setWaNotifyOpen] = useState(false);
   const [waNotifyDefaultMsg, setWaNotifyDefaultMsg] = useState('');
+  const [sealImage, setSealImage] = useState<string>(DEFAULT_EXCELLENCE_SEAL_IMAGE);
+  const [sealName, setSealName] = useState<string>('Selo Damas de Excelência');
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .publicGetVitrineExtras()
+      .then((res) => {
+        if (cancelled) return;
+        setSealImage(res.sealImage || DEFAULT_EXCELLENCE_SEAL_IMAGE);
+        setSealName(res.sealName || 'Selo Damas de Excelência');
+      })
+      .catch(() => {
+        // Silent fallback
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const activeBrand = useMemo(() => {
     if (myBrands.length === 0) return null;
@@ -558,7 +608,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
 
   const handleExportClubExcel = () => {
     const listToExport =
-      dirSearch.trim() || dirCatId !== 'all' ? filteredDirectory : directoryBrands;
+      dirSearch.trim() || dirCatId !== 'all' || dirSealOnly ? filteredDirectory : directoryBrands;
     const count = exportClubContactsExcel(listToExport);
     if (count === 0) {
       toast.error('Nenhum contato encontrado para exportar.');
@@ -719,11 +769,17 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
     return list.sort((a, b) => (b.updatedAt || b.createdAt) - (a.updatedAt || a.createdAt));
   }, [dailyPosts, sortOrder, randomSeed]);
 
+  const certifiedDirectoryCount = useMemo(
+    () => directoryBrands.filter((b) => Boolean(b.excellenceSeal)).length,
+    [directoryBrands]
+  );
+
   const filteredDirectory = useMemo(() => {
     const q = normalizeSearchText(dirSearch);
     const terms = q ? q.split(/\s+/).filter(Boolean) : [];
     return directoryBrands.filter((brand) => {
       if (dirCatId !== 'all' && brand.categoryId !== dirCatId) return false;
+      if (dirSealOnly && !brand.excellenceSeal) return false;
       if (terms.length === 0) return true;
       const liveCatTitle = categories.find((c) => c.id === brand.categoryId)?.title || '';
       const serviceModeSearch =
@@ -744,12 +800,13 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
           serviceModeSearch,
           brand.instagram || '',
           brand.website || '',
+          brand.excellenceSeal ? 'selo damas de excelencia certificada' : '',
           ...(brand.keywords || []),
         ].join(' ')
       );
       return terms.every((term) => haystack.includes(term));
     });
-  }, [directoryBrands, categories, dirSearch, dirCatId]);
+  }, [directoryBrands, categories, dirSearch, dirCatId, dirSealOnly]);
 
   // Reset batch limits when sorting or directory filters change
   useEffect(() => {
@@ -758,7 +815,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
 
   useEffect(() => {
     setVisibleDirLimit(24);
-  }, [dirSearch, dirCatId]);
+  }, [dirSearch, dirCatId, dirSealOnly]);
 
   const visibleOrderedPosts = useMemo(
     () => orderedPosts.slice(0, visiblePostsLimit),
@@ -925,12 +982,35 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 >
                   Clube das Membras
                 </p>
-                <h1
-                  className="font-serif font-bold text-xl leading-tight truncate mt-0.5"
-                  style={{ color: theme.isDark ? '#FFFFFF' : theme.brandText }}
-                >
-                  Olá, {session.name.split(' ')[0]}
-                </h1>
+                <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                  <h1
+                    className="font-serif font-bold text-xl leading-tight truncate"
+                    style={{ color: theme.isDark ? '#FFFFFF' : theme.brandText }}
+                  >
+                    Olá, {session.name.split(' ')[0]}
+                  </h1>
+                  {activeBrand?.excellenceSeal &&
+                    (sealImage ? (
+                      <div
+                        title={sealName}
+                        className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white p-[2.5px] shadow-[0_3px_12px_rgba(0,0,0,0.45)] ring-2 ring-[#C59B27]/95 flex items-center justify-center shrink-0"
+                      >
+                        <img
+                          src={sealImage}
+                          alt={sealName}
+                          className="w-full h-full rounded-full object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <span
+                        title={sealName}
+                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white text-[#0B3B24] border border-[#C59B27] text-[10px] font-extrabold uppercase tracking-wider shrink-0 shadow-xs"
+                      >
+                        <ShieldCheck size={12} className="text-[#15803D]" />
+                        <span>Selo Excelência</span>
+                      </span>
+                    ))}
+                </div>
               </div>
             </div>
 
@@ -1014,6 +1094,12 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 icon: Store,
                 variant: 'outline',
               },
+              {
+                id: 'selo_excelencia',
+                label: 'Selo Excelência',
+                icon: ShieldCheck,
+                variant: 'solid',
+              },
             ] as Array<{
               id: ClubTab;
               label: string;
@@ -1060,6 +1146,21 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
               </button>
             );
           })}
+
+          <button
+            type="button"
+            onClick={() => onNavigate('beneficiosassociadosdamas')}
+            className="col-span-2 sm:col-span-1 w-full sm:w-auto min-h-[42px] justify-center sm:justify-start px-3 sm:px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer border hover:opacity-95"
+            style={{
+              backgroundColor: theme.isDark ? 'rgba(37, 211, 102, 0.16)' : '#EBF9F0',
+              color: theme.isDark ? '#86EFAC' : '#0B3B24',
+              borderColor: '#25D366',
+              borderWidth: '1.5px',
+            }}
+          >
+            <Award size={14} className="shrink-0" style={{ color: '#25D366' }} />
+            <span className="leading-tight">Benefícios Associado</span>
+          </button>
         </div>
       </header>
 
@@ -1438,6 +1539,9 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                         theme={theme}
                         isOwn={post.memberId === session.memberId}
                         brandWebsite={matchedBrand?.website}
+                        hasExcellenceSeal={Boolean(matchedBrand?.excellenceSeal)}
+                        sealImage={sealImage}
+                        sealName={sealName}
                       />
                     );
                   })}
@@ -1510,18 +1614,45 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 )}
               </div>
 
-              {/* Clean wrapped category buttons so everything stays visible inside the card on mobile & desktop */}
+              {/* Clean wrapped category buttons + Selo Damas de Excelência filter tag */}
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
-                  onClick={() => setDirCatId('all')}
+                  onClick={() => {
+                    setDirCatId('all');
+                    setDirSealOnly(false);
+                  }}
                   className={`px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold border cursor-pointer transition-all ${
-                    dirCatId === 'all'
+                    dirCatId === 'all' && !dirSealOnly
                       ? 'bg-[#0B3B24] text-white border-[#0B3B24] shadow-xs'
                       : 'bg-[#F5F9F6] text-[#0C261A] border-[#0B3B24]/25 hover:bg-[#E7F1EB]'
                   }`}
                 >
                   Todas ({directoryBrands.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDirSealOnly((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-extrabold border cursor-pointer transition-all ${
+                    dirSealOnly
+                      ? 'bg-[#B48A1E] text-white border-[#9A7414] shadow-sm'
+                      : 'bg-[#FFFBEB] text-[#78530E] border-[#C59B27]/65 hover:bg-[#FEF3C7]'
+                  }`}
+                >
+                  {sealImage ? (
+                    <span className="w-4 h-4 rounded-full bg-white p-[1px] ring-1 ring-[#C59B27]/70 flex items-center justify-center shrink-0">
+                      <img
+                        src={sealImage}
+                        alt=""
+                        className="w-full h-full rounded-full object-contain"
+                      />
+                    </span>
+                  ) : (
+                    <ShieldCheck size={13} className={dirSealOnly ? 'text-white' : 'text-[#B48A1E]'} />
+                  )}
+                  <span>
+                    {sealName} ({certifiedDirectoryCount})
+                  </span>
                 </button>
                 {categories
                   .filter((c) => c.active !== false)
@@ -1551,12 +1682,13 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                 <p className="text-sm text-[#435D50]">
                   Tente outra palavra-chave, serviço, cidade ou limpe os filtros para ver todas.
                 </p>
-                {(dirSearch || dirCatId !== 'all') && (
+                {(dirSearch || dirCatId !== 'all' || dirSealOnly) && (
                   <button
                     type="button"
                     onClick={() => {
                       setDirSearch('');
                       setDirCatId('all');
+                      setDirSealOnly(false);
                     }}
                     className="px-5 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider cursor-pointer bg-[#0B3B24] hover:bg-[#115535] text-white"
                   >
@@ -1592,7 +1724,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                         className="rounded-3xl border-2 border-[#0B3B24] bg-white text-[#0C261A] p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-md hover:shadow-xl transition-all cursor-pointer"
                       >
                         <div className="space-y-3">
-                          <div className="flex items-center gap-3.5">
+                          <div className="flex items-start gap-3">
                             <img
                               src={brand.logo || '/icon-192.png'}
                               alt={brand.brandName}
@@ -1600,7 +1732,7 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                               decoding="async"
                               className="w-16 h-16 rounded-2xl object-cover border-2 border-[#0B3B24]/50 bg-white shrink-0 shadow-xs"
                             />
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-0 flex-1 pt-0.5">
                               <h3
                                 className="font-playfair font-bold tracking-tight text-lg leading-snug line-clamp-2 text-[#0C261A]"
                                 style={{ color: '#0C261A' }}
@@ -1614,6 +1746,27 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                                 {brand.categoryName || 'Damas em movimento'}
                               </p>
                             </div>
+                            {brand.excellenceSeal &&
+                              (sealImage ? (
+                                <div
+                                  title={sealName}
+                                  className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white p-[2.5px] shadow-md ring-2 ring-[#C59B27]/85 flex items-center justify-center shrink-0"
+                                >
+                                  <img
+                                    src={sealImage}
+                                    alt={sealName}
+                                    className="w-full h-full rounded-full object-contain"
+                                  />
+                                </div>
+                              ) : (
+                                <span
+                                  title={sealName}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#0B3B24] text-[#ECFDF5] border border-[#25D366]/60 text-[9px] font-extrabold uppercase tracking-wider shrink-0"
+                                >
+                                  <ShieldCheck size={11} className="text-[#4ADE80]" />
+                                  <span>Excelência</span>
+                                </span>
+                              ))}
                           </div>
 
                           {/* City & Service Mode */}
@@ -1820,19 +1973,24 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                         type="button"
                         disabled={togglingEventId === ev.id}
                         onClick={() => handleToggleEventInterest(ev.id)}
-                        className={`w-full py-3.5 px-4 rounded-2xl text-xs font-extrabold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-all shadow-sm ${
+                        className={`w-full py-3 px-4 rounded-2xl uppercase flex items-center justify-center gap-2.5 cursor-pointer transition-all shadow-sm ${
                           ev.userInterested
                             ? 'bg-[#E3F5EA] text-[#15803D] border border-[#15803D]/40 hover:bg-[#D4EEDF]'
                             : 'bg-[#0B3B24] hover:bg-[#115535] text-white'
                         }`}
                       >
                         {togglingEventId === ev.id ? (
-                          <Loader2 size={15} className="animate-spin shrink-0" />
+                          <Loader2 size={16} className="animate-spin shrink-0" />
                         ) : (
-                          <CheckCircle2 size={15} className="shrink-0" />
+                          <CheckCircle2 size={16} className="shrink-0" />
                         )}
-                        <span>
-                          {ev.userInterested ? 'Interesse Confirmado (Cancelar)' : 'Tenho Interesse · Entrar na Lista'}
+                        <span className="flex flex-col items-center leading-tight text-center">
+                          <span className="text-[12px] font-extrabold tracking-wider">
+                            {ev.userInterested ? 'Interesse Confirmado' : 'Tenho Interesse'}
+                          </span>
+                          <span className="text-[10px] font-bold tracking-[0.14em] opacity-85 mt-0.5">
+                            {ev.userInterested ? 'Toque para cancelar' : 'Entrar na Lista'}
+                          </span>
                         </span>
                       </button>
                     </div>
@@ -2312,6 +2470,11 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
             </button>
           </form>
         )}
+
+        {/* ==================== TAB 5: SELO DAMAS DE EXCELÊNCIA ==================== */}
+        {!loadingFeed && activeTab === 'selo_excelencia' && (
+          <ClubExcellenceTab onSealEarned={() => loadClubFeed(activeBrand?.id)} />
+        )}
       </main>
 
       {/* Compact Square-Proportioned Colleague Complete Profile Modal — crisp white card with dark green border */}
@@ -2341,8 +2504,8 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
               </button>
 
               <div className="p-5 sm:p-6 overflow-y-auto space-y-4">
-                <div className="flex items-center gap-4 pr-8">
-                  <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-2xl overflow-hidden border-2 border-[#0B3B24]/50 bg-white shadow-xs">
+                <div className="flex items-start gap-3 sm:gap-4">
+                  <div className="w-[72px] h-[72px] sm:w-24 sm:h-24 shrink-0 rounded-2xl overflow-hidden border-2 border-[#0B3B24]/50 bg-white shadow-xs mt-0.5">
                     <img
                       src={selectedDirectoryBrand.logo || '/icon-192.png'}
                       alt={selectedDirectoryBrand.brandName}
@@ -2350,21 +2513,48 @@ export const MembersClub: React.FC<MembersClubProps> = ({ settings, categories, 
                       className="w-full h-full object-cover"
                     />
                   </div>
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-extrabold uppercase tracking-widest block truncate text-[#15803D]">
+                  <div className="min-w-0 flex-1">
+                    <span className="text-[10px] font-extrabold uppercase tracking-widest block truncate text-[#15803D] pr-9">
                       {selectedDirectoryBrand.categoryName || 'Damas em movimento'}
                     </span>
                     <h3
-                      className="text-xl sm:text-2xl font-playfair font-bold tracking-tight leading-tight mt-0.5 text-[#0C261A]"
-                      style={{ color: '#0C261A' }}
+                      className="text-lg sm:text-2xl font-playfair font-bold tracking-tight leading-snug mt-0.5 text-[#0C261A] pr-7 sm:pr-8"
+                      style={{ color: '#0C261A', textWrap: 'balance' }}
                     >
                       {selectedDirectoryBrand.brandName}
                     </h3>
-                    <p className="text-xs sm:text-sm font-medium mt-0.5 text-[#435D50]">
+                    <p className="text-xs sm:text-sm font-medium mt-1 text-[#435D50]">
                       por <strong className="text-[#0C261A]">{selectedDirectoryBrand.ownerName}</strong>
                     </p>
                   </div>
                 </div>
+
+                {selectedDirectoryBrand.excellenceSeal && (
+                  <div className="w-full rounded-2xl border border-[#C59B27]/65 bg-gradient-to-r from-[#FFFDF5] via-[#FEF9E7] to-[#F5FAF6] px-3 py-1.5 flex items-center gap-2.5 shadow-xs">
+                    {sealImage ? (
+                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white p-[2px] shadow-sm ring-2 ring-[#C59B27]/85 flex items-center justify-center shrink-0">
+                        <img
+                          src={sealImage}
+                          alt={sealName}
+                          title={sealName}
+                          className="w-full h-full rounded-full object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-9 h-9 rounded-full bg-[#0B3B24] text-[#4ADE80] flex items-center justify-center shrink-0 shadow-xs">
+                        <ShieldCheck size={18} />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="font-serif font-bold text-sm sm:text-[15px] text-[#0B3B24] leading-tight truncate">
+                        {sealName}
+                      </p>
+                      <p className="text-[10.5px] sm:text-[11px] text-[#5B6E64] leading-tight truncate">
+                        Atendimento certificado pela comunidade
+                      </p>
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex flex-wrap gap-2 text-xs text-[#0C261A]">
                   {selectedDirectoryBrand.city && (

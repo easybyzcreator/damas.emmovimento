@@ -9,12 +9,14 @@ import {
   FileText,
   Type,
   RotateCcw,
+  ExternalLink,
+  CreditCard,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ContractRecord } from '../types';
 import { api, ApiError } from '../services/apiClient';
 import { getBrandTheme } from '../utils/brandTheme';
-import { isValidDateBR } from '../utils/brDate';
+import { isValidDateBR, sanitizeExternalUrl } from '../utils/brDate';
 import { BrazilianDatePicker } from './BrazilianDatePicker';
 import { ContractOfficialDocument } from './ContractOfficialDocument';
 
@@ -412,12 +414,53 @@ export const PublicContractPage: React.FC<PublicContractPageProps> = ({ slug }) 
   const isPending = contract.status === 'aguardando_assinatura';
   const isSigned = contract.status === 'assinado';
   const isCanceled = contract.status === 'cancelado';
+  const safeCheckoutUrl = sanitizeExternalUrl(contract.checkoutUrl || '');
 
   return (
     <div className="min-h-screen w-full bg-slate-100 py-5 sm:py-8 px-3 sm:px-6 text-slate-900">
       <div className="max-w-[860px] mx-auto space-y-6">
         {/* Status Banner */}
-        {isSigned && (
+        {isSigned && safeCheckoutUrl && (
+          <div className="no-print rounded-2xl border-2 border-[#25D366] bg-[#0B3B24] text-white p-5 sm:p-6 shadow-lg space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#25D366] text-[#072012] flex items-center justify-center shrink-0">
+                <CheckCircle2 size={22} />
+              </div>
+              <div className="space-y-1 flex-1 min-w-0">
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#4ADE80]">
+                  Etapa 1 concluída · Agora falta apenas o pagamento
+                </p>
+                <p className="text-base sm:text-lg font-bold text-white leading-snug">
+                  Contrato assinado com sucesso! Finalize sua adesão no Asaas.
+                </p>
+                <p className="text-xs sm:text-[13px] text-white/85 leading-relaxed">
+                  Sua assinatura eletrônica já foi registrada e enviada para a gestão. Clique no
+                  botão abaixo para concluir o pagamento do plano{' '}
+                  <strong className="text-white">{contract.serviceName}</strong> no ambiente seguro
+                  do Asaas. Você também pode salvar a via em PDF abaixo sempre que quiser.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <a
+                href={safeCheckoutUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-[#072012] font-extrabold text-xs sm:text-sm uppercase tracking-wide shadow-md transition-colors"
+              >
+                <CreditCard size={16} />
+                <span>Ir para o Pagamento no Asaas</span>
+                <ExternalLink size={15} />
+              </a>
+              <span className="text-[11px] text-emerald-200/90">
+                Após a confirmação do pagamento, você receberá seu acesso oficial pelo WhatsApp.
+              </span>
+            </div>
+          </div>
+        )}
+
+        {isSigned && !safeCheckoutUrl && (
           <div className="no-print rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 flex items-start gap-3 shadow-xs">
             <CheckCircle2 size={22} className="text-emerald-600 shrink-0 mt-0.5" />
             <div className="space-y-1">
@@ -456,6 +499,9 @@ export const PublicContractPage: React.FC<PublicContractPageProps> = ({ slug }) 
               <p className="text-xs text-slate-600 leading-relaxed">
                 Os campos preenchidos no formulário abaixo atualizam o documento oficial em tempo
                 real antes da assinatura eletrônica.
+                {safeCheckoutUrl
+                  ? ' Logo após assinar, o botão de pagamento seguro do Asaas aparecerá imediatamente nesta tela.'
+                  : ''}
               </p>
             </div>
           </div>

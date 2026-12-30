@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   ArrowRight,
@@ -15,11 +15,13 @@ import {
   MessageCircle,
   Quote,
   Share2,
+  ShieldCheck,
   Sparkles,
   Store,
   Volume2,
   VolumeX,
   X,
+  Youtube,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -29,11 +31,17 @@ import {
   CommunityEvent,
   CommunitySettings,
 } from '../types';
-import { buildInstagramUrl, buildWhatsAppUrl, sanitizeExternalUrl } from '../utils/brDate';
+import { api } from '../services/apiClient';
+import { buildInstagramUrl, buildTiktokUrl, buildWhatsAppUrl, sanitizeExternalUrl } from '../utils/brDate';
 import { resolveAmbientAudioUrl, useAmbientMusic } from '../utils/ambientAudio';
-import { DEFAULT_FOUNDER_CONTENT } from '../utils/siteDefaults';
+import {
+  DEFAULT_EXCELLENCE_SEAL_CONTENT,
+  DEFAULT_EXCELLENCE_SEAL_IMAGE,
+  DEFAULT_FOUNDER_CONTENT,
+} from '../utils/siteDefaults';
 import { PreRegisterModal } from './PreRegisterModal';
 import { WhatsAppIcon } from './WhatsAppIcon';
+import { TikTokIcon } from './TikTokIcon';
 
 const RIBBON_PHRASES = [
   'Damas em movimento',
@@ -44,6 +52,15 @@ const RIBBON_PHRASES = [
   'Encontros presenciais',
   'Empreendedorismo feminino',
 ];
+
+interface BioTopSponsor {
+  id: string;
+  slotNumber: number;
+  name: string;
+  image: string;
+  url: string;
+  active: boolean;
+}
 
 interface BioLinksPageProps {
   settings: CommunitySettings;
@@ -85,6 +102,23 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
 }) => {
   const [preRegOpen, setPreRegOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<CommunityEvent | null>(null);
+  const [vitrineSponsors, setVitrineSponsors] = useState<BioTopSponsor[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .publicGetVitrineExtras()
+      .then((res) => {
+        if (cancelled) return;
+        setVitrineSponsors(Array.isArray(res.sponsors) ? res.sponsors : []);
+      })
+      .catch(() => {
+        // Silent fallback
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const musicUrl = useMemo(() => resolveAmbientAudioUrl(settings), [settings]);
   const { musicPlaying, toggleMusic } = useAmbientMusic(musicUrl);
@@ -95,6 +129,8 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
   const cityLabel = (settings.siteFooterCity || 'Cabreúva · SP').trim();
 
   const instagramUrl = buildInstagramUrl(settings.instagramUrl || 'https://instagram.com/damas.emmovimento');
+  const tiktokUrl = buildTiktokUrl(settings.siteFooterTiktokUrl || '');
+  const youtubeUrl = sanitizeExternalUrl(settings.siteFooterYoutubeUrl || '');
   const adminWhatsappRaw = (settings.joinQuestionnaireWhatsapp || settings.adminWhatsapp || '').trim();
   const whatsappGeneralUrl = adminWhatsappRaw
     ? buildWhatsAppUrl(
@@ -118,6 +154,20 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
     const active = events.filter((ev) => ev.active !== false);
     return active.length > 0 ? active[0] : null;
   }, [events]);
+
+  const topSponsorSlots = useMemo(() => {
+    return Array.from({ length: 6 }, (_, idx) => {
+      const found = vitrineSponsors[idx];
+      return {
+        id: found?.id || `bio_top_spon_${idx + 1}`,
+        index: idx + 1,
+        labelIndex: String(idx + 1).padStart(2, '0'),
+        name: (found?.name || '').trim(),
+        image: found?.active && found?.image ? found.image : '',
+        url: found?.url ? sanitizeExternalUrl(found.url) : '',
+      };
+    });
+  }, [vitrineSponsors]);
 
   const sponsorSlots = useMemo(() => {
     const saved = Array.isArray(settings.bioSponsors) ? settings.bioSponsors : [];
@@ -350,8 +400,8 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
               <ArrowRight size={15} />
             </button>
 
-            {/* Circular Quick Icon Bar */}
-            <div className="flex items-center justify-center flex-wrap gap-2.5">
+            {/* Circular Quick Icon Bar — All icons neatly aligned on a single horizontal line */}
+            <div className="flex items-center justify-between sm:justify-center flex-nowrap gap-1.5 sm:gap-2.5">
               {instagramUrl && (
                 <a
                   href={instagramUrl}
@@ -359,10 +409,50 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
                   rel="noopener noreferrer"
                   aria-label="Instagram"
                   title="Instagram"
-                  className="w-11 h-11 rounded-full border border-[#0B3B24]/18 bg-white hover:bg-[#EDF6F0] hover:border-[#0B3B24]/35 text-[#0B3B24] flex items-center justify-center transition-colors shadow-xs"
+                  className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-full border border-[#0B3B24]/18 bg-white hover:bg-[#EDF6F0] hover:border-[#0B3B24]/35 text-[#0B3B24] flex items-center justify-center transition-colors shadow-xs"
                 >
-                  <Instagram size={17} />
+                  <Instagram size={16} />
                 </a>
+              )}
+              {tiktokUrl ? (
+                <a
+                  href={tiktokUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="TikTok"
+                  title="TikTok"
+                  className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-full border border-[#0B3B24]/18 bg-white hover:bg-[#EDF6F0] hover:border-[#0B3B24]/35 text-[#0B3B24] flex items-center justify-center transition-colors shadow-xs"
+                >
+                  <TikTokIcon size={16} />
+                </a>
+              ) : (
+                <span
+                  aria-label="TikTok"
+                  title="TikTok · Link em breve"
+                  className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-full border border-[#0B3B24]/18 bg-white text-[#0B3B24]/85 flex items-center justify-center shadow-xs"
+                >
+                  <TikTokIcon size={16} />
+                </span>
+              )}
+              {youtubeUrl ? (
+                <a
+                  href={youtubeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="YouTube"
+                  title="YouTube"
+                  className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-full border border-[#0B3B24]/18 bg-white hover:bg-[#EDF6F0] hover:border-[#0B3B24]/35 text-[#0B3B24] flex items-center justify-center transition-colors shadow-xs"
+                >
+                  <Youtube size={17} />
+                </a>
+              ) : (
+                <span
+                  aria-label="YouTube"
+                  title="YouTube · Link em breve"
+                  className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-full border border-[#0B3B24]/18 bg-white text-[#0B3B24]/85 flex items-center justify-center shadow-xs"
+                >
+                  <Youtube size={17} />
+                </span>
               )}
               {whatsappGeneralUrl && (
                 <a
@@ -371,9 +461,9 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
                   rel="noopener noreferrer"
                   aria-label="WhatsApp"
                   title="WhatsApp"
-                  className="w-11 h-11 rounded-full border border-[#25D366] bg-[#25D366] hover:bg-[#1ebe5d] text-white flex items-center justify-center transition-colors shadow-sm"
+                  className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-full border border-[#25D366] bg-[#25D366] hover:bg-[#1ebe5d] text-white flex items-center justify-center transition-colors shadow-sm"
                 >
-                  <WhatsAppIcon size={20} className="text-white" />
+                  <WhatsAppIcon size={19} className="text-white" />
                 </a>
               )}
               <button
@@ -381,27 +471,27 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
                 onClick={() => onNavigate('vitrine')}
                 aria-label="Vitrine de Marcas"
                 title="Vitrine de Marcas"
-                className="w-11 h-11 rounded-full border border-[#0B3B24]/18 bg-white hover:bg-[#EDF6F0] hover:border-[#0B3B24]/35 text-[#0B3B24] flex items-center justify-center transition-colors shadow-xs cursor-pointer"
+                className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-full border border-[#0B3B24]/18 bg-white hover:bg-[#EDF6F0] hover:border-[#0B3B24]/35 text-[#0B3B24] flex items-center justify-center transition-colors shadow-xs cursor-pointer"
               >
-                <Store size={17} />
+                <Store size={16} />
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('site')}
                 aria-label="Site Oficial"
                 title="Site Oficial"
-                className="w-11 h-11 rounded-full border border-[#0B3B24]/18 bg-white hover:bg-[#EDF6F0] hover:border-[#0B3B24]/35 text-[#0B3B24] flex items-center justify-center transition-colors shadow-xs cursor-pointer"
+                className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-full border border-[#0B3B24]/18 bg-white hover:bg-[#EDF6F0] hover:border-[#0B3B24]/35 text-[#0B3B24] flex items-center justify-center transition-colors shadow-xs cursor-pointer"
               >
-                <Globe size={17} />
+                <Globe size={16} />
               </button>
               <button
                 type="button"
                 onClick={handleShare}
                 aria-label="Compartilhar"
                 title="Compartilhar"
-                className="w-11 h-11 rounded-full border border-[#0B3B24]/18 bg-white hover:bg-[#EDF6F0] hover:border-[#0B3B24]/35 text-[#0B3B24] flex items-center justify-center transition-colors shadow-xs cursor-pointer"
+                className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-full border border-[#0B3B24]/18 bg-white hover:bg-[#EDF6F0] hover:border-[#0B3B24]/35 text-[#0B3B24] flex items-center justify-center transition-colors shadow-xs cursor-pointer"
               >
-                <Share2 size={16} />
+                <Share2 size={15} />
               </button>
             </div>
           </div>
@@ -584,6 +674,45 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
           </p>
         </section>
 
+        {/* SELO DAMAS DE EXCELÊNCIA BLOCK */}
+        <section className="relative z-10 px-4 sm:px-6 py-6 border-t border-[#0B3B24]/10">
+          <div className="rounded-[1.75rem] bg-white/94 backdrop-blur-[2px] border-2 border-[#0B3B24]/15 p-5 shadow-[0_6px_22px_rgba(11,59,36,0.06)] flex flex-col items-center text-center space-y-3">
+            <div className="w-28 h-28 rounded-2xl bg-[#FAFDFB] border border-[#0B3B24]/12 p-2 flex items-center justify-center shadow-xs">
+              <img
+                src={DEFAULT_EXCELLENCE_SEAL_IMAGE}
+                alt={DEFAULT_EXCELLENCE_SEAL_CONTENT.title}
+                referrerPolicy="no-referrer"
+                loading="lazy"
+                decoding="async"
+                className="w-full h-full object-contain"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#15803D]">
+                <ShieldCheck size={12} />
+                <span>{DEFAULT_EXCELLENCE_SEAL_CONTENT.kicker}</span>
+              </p>
+              <h2 className="font-serif font-bold text-[1.45rem] text-[#0B3B24] leading-tight">
+                {DEFAULT_EXCELLENCE_SEAL_CONTENT.title}
+              </h2>
+              <p className="text-[12.5px] leading-relaxed text-[#395244] max-w-[340px] mx-auto">
+                {DEFAULT_EXCELLENCE_SEAL_CONTENT.shortSummary}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('vitrine')}
+              className="w-full min-h-[44px] px-5 py-2.5 rounded-full bg-[#0B3B24] hover:bg-[#115535] text-white text-[11px] font-extrabold uppercase tracking-[0.14em] shadow-sm inline-flex items-center justify-center gap-2 transition-colors active:scale-[0.98] cursor-pointer whitespace-nowrap"
+            >
+              <Store size={14} className="text-[#4ADE80]" />
+              <span>Ver Marcas na Vitrine</span>
+              <ArrowRight size={13} />
+            </button>
+          </div>
+        </section>
+
         {/* 4 PILLARS 2x2 GRID (matches images 3 & 4) */}
         <section className="relative z-10 px-4 sm:px-6 py-7 border-t border-[#0B3B24]/10 space-y-5">
           <div className="text-center">
@@ -708,8 +837,8 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
           </div>
         </div>
 
-        {/* 12 SPONSORS BLOCK (3 per row x 4 rows) — synced with /site 12 Logo Highlights */}
-        <section className="relative z-10 px-4 sm:px-6 pt-6 pb-8 space-y-4">
+        {/* PATROCINADORES (6 cards grandes 2x3) + 12 DESTAQUES DO SITE (2 linhas x 6 cards) */}
+        <section className="relative z-10 px-4 sm:px-6 pt-6 pb-8 space-y-5">
           <div className="text-center">
             <h2 className="font-serif font-bold text-[1.45rem] text-[#0B3B24] leading-tight">
               Patrocinadores &amp; Destaques
@@ -719,14 +848,15 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
             </p>
           </div>
 
+          {/* 6 Patrocinadores no tamanho destaque (2 linhas × 3 cards) */}
           <div className="grid grid-cols-3 gap-2.5">
-            {sponsorSlots.map((slot) => {
-              if (slot.logo) {
+            {topSponsorSlots.map((slot) => {
+              if (slot.image) {
                 const cardInner = (
                   <div className="aspect-square w-full rounded-2xl bg-white border-2 border-[#0B3B24]/30 p-2 flex items-center justify-center shadow-xs hover:border-[#15803D] hover:shadow-md transition-all overflow-hidden">
                     <img
-                      src={slot.logo}
-                      alt={slot.name || `Destaque ${slot.labelIndex}`}
+                      src={slot.image}
+                      alt={slot.name || `Patrocinador ${slot.labelIndex}`}
                       referrerPolicy="no-referrer"
                       loading="lazy"
                       decoding="async"
@@ -741,13 +871,13 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
                     href={slot.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title={slot.name || `Destaque ${slot.labelIndex}`}
+                    title={slot.name || `Patrocinador ${slot.labelIndex}`}
                     className="block active:scale-[0.98] transition-transform"
                   >
                     {cardInner}
                   </a>
                 ) : (
-                  <div key={slot.id} title={slot.name || `Destaque ${slot.labelIndex}`}>
+                  <div key={slot.id} title={slot.name || `Patrocinador ${slot.labelIndex}`}>
                     {cardInner}
                   </div>
                 );
@@ -773,7 +903,7 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
                   href={whatsappAdvertiseUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title={`Quero anunciar no espaço ${slot.labelIndex}`}
+                  title={`Quero patrocinar o espaço ${slot.labelIndex}`}
                   className="block active:scale-[0.98] transition-transform"
                 >
                   {emptyContent}
@@ -782,6 +912,71 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
                 <div key={slot.id}>{emptyContent}</div>
               );
             })}
+          </div>
+
+          {/* 12 Logos em Destaque sincronizados com o /site (2 linhas × 6 cards) */}
+          <div className="pt-3 border-t border-[#0B3B24]/12">
+            <div className="grid grid-cols-6 gap-1.5">
+              {sponsorSlots.map((slot) => {
+                if (slot.logo) {
+                  const miniCardInner = (
+                    <div className="aspect-square w-full rounded-xl bg-white border border-[#0B3B24]/25 p-1 flex items-center justify-center shadow-2xs hover:border-[#15803D] hover:shadow-sm transition-all overflow-hidden">
+                      <img
+                        src={slot.logo}
+                        alt={slot.name || `Destaque ${slot.labelIndex}`}
+                        referrerPolicy="no-referrer"
+                        loading="lazy"
+                        decoding="async"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                  );
+
+                  return slot.url ? (
+                    <a
+                      key={slot.id}
+                      href={slot.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={slot.name || `Destaque ${slot.labelIndex}`}
+                      className="block active:scale-[0.96] transition-transform"
+                    >
+                      {miniCardInner}
+                    </a>
+                  ) : (
+                    <div key={slot.id} title={slot.name || `Destaque ${slot.labelIndex}`}>
+                      {miniCardInner}
+                    </div>
+                  );
+                }
+
+                const miniEmpty = (
+                  <div className="aspect-square w-full rounded-xl border border-dashed border-[#15803D]/40 bg-white/90 hover:bg-[#ECF7F0] hover:border-[#15803D] p-0.5 flex flex-col items-center justify-center text-center leading-none gap-0.5 transition-colors">
+                    <span className="text-[8.5px] font-extrabold text-[#15803D] tabular-nums">
+                      {slot.labelIndex}
+                    </span>
+                    <span className="text-[7.5px] font-bold text-[#0C261A]/80 tracking-tight">
+                      Anunciar
+                    </span>
+                  </div>
+                );
+
+                return whatsappAdvertiseUrl ? (
+                  <a
+                    key={slot.id}
+                    href={whatsappAdvertiseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={`Quero anunciar no espaço ${slot.labelIndex}`}
+                    className="block active:scale-[0.96] transition-transform"
+                  >
+                    {miniEmpty}
+                  </a>
+                ) : (
+                  <div key={slot.id}>{miniEmpty}</div>
+                );
+              })}
+            </div>
           </div>
         </section>
 
@@ -809,6 +1004,46 @@ export const BioLinksPage: React.FC<BioLinksPageProps> = ({
               >
                 <Instagram size={16} />
               </a>
+            )}
+            {tiktokUrl ? (
+              <a
+                href={tiktokUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="TikTok"
+                title="TikTok"
+                className="w-10 h-10 rounded-full border border-white/25 hover:border-[#4ADE80] hover:text-[#4ADE80] text-white/90 flex items-center justify-center transition-colors"
+              >
+                <TikTokIcon size={16} />
+              </a>
+            ) : (
+              <span
+                aria-label="TikTok"
+                title="TikTok · Link em breve"
+                className="w-10 h-10 rounded-full border border-white/25 text-white/85 flex items-center justify-center"
+              >
+                <TikTokIcon size={16} />
+              </span>
+            )}
+            {youtubeUrl ? (
+              <a
+                href={youtubeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="YouTube"
+                title="YouTube"
+                className="w-10 h-10 rounded-full border border-white/25 hover:border-[#4ADE80] hover:text-[#4ADE80] text-white/90 flex items-center justify-center transition-colors"
+              >
+                <Youtube size={17} />
+              </a>
+            ) : (
+              <span
+                aria-label="YouTube"
+                title="YouTube · Link em breve"
+                className="w-10 h-10 rounded-full border border-white/25 text-white/85 flex items-center justify-center"
+              >
+                <Youtube size={17} />
+              </span>
             )}
             {whatsappGeneralUrl && (
               <a

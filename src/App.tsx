@@ -39,6 +39,9 @@ const BioLinksPage = lazy(() =>
 const SalesPage = lazy(() =>
   import('./components/SalesPage').then((m) => ({ default: m.SalesPage }))
 );
+const AssociadoBenefitsPage = lazy(() =>
+  import('./components/AssociadoBenefitsPage').then((m) => ({ default: m.AssociadoBenefitsPage }))
+);
 
 const RouteLoadingFallback: React.FC<{ dark?: boolean }> = ({ dark = false }) => (
   <div
@@ -64,6 +67,12 @@ function parseRouteFromLocation(): AppRoute {
   if (path.startsWith('/querofazerparte') || hash.includes('querofazerparte')) {
     return 'querofazerparte';
   }
+  if (
+    path.startsWith('/beneficiosassociadosdamas') ||
+    hash.includes('beneficiosassociadosdamas')
+  ) {
+    return 'beneficiosassociadosdamas';
+  }
   return 'vitrine';
 }
 
@@ -85,6 +94,8 @@ function routeToPath(route: AppRoute): string {
       return '/links';
     case 'querofazerparte':
       return '/querofazerparte';
+    case 'beneficiosassociadosdamas':
+      return '/beneficiosassociadosdamas';
     case 'vitrine':
     default:
       return '/';
@@ -136,6 +147,18 @@ export default function App() {
     }
     setRoute(nextRoute);
     const targetPath = routeToPath(nextRoute);
+    if (window.location.pathname !== targetPath || window.location.hash) {
+      window.history.pushState({}, '', targetPath);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openContractBySlug = (slug: string) => {
+    const clean = slug.trim();
+    if (!clean) return;
+    setContractSlug(clean);
+    setRoute('contrato');
+    const targetPath = `/contrato/${encodeURIComponent(clean)}`;
     if (window.location.pathname !== targetPath || window.location.hash) {
       window.history.pushState({}, '', targetPath);
     }
@@ -287,7 +310,9 @@ export default function App() {
                 ? ' · Links Oficiais'
                 : route === 'querofazerparte'
                   ? ' · Quero Fazer Parte'
-                  : ' · Vitrine de Marcas';
+                  : route === 'beneficiosassociadosdamas'
+                    ? ' · Benefícios Associado Damas'
+                    : ' · Vitrine de Marcas';
     document.title = `${brandTitle}${suffix}`;
 
     const themeColorMeta =
@@ -384,7 +409,32 @@ export default function App() {
       <>
         <Toaster position="top-center" richColors />
         <Suspense fallback={<RouteLoadingFallback />}>
-          <SalesPage settings={activeSettings} onNavigate={navigate} />
+          <SalesPage
+            settings={activeSettings}
+            onNavigate={navigate}
+            onOpenContract={openContractBySlug}
+          />
+        </Suspense>
+      </>
+    );
+  }
+
+  if (route === 'beneficiosassociadosdamas') {
+    const vitrineDoodleBg = (settings.pageThemes?.vitrine?.backgroundImage || '').trim();
+    const resolvedBenefitsBg =
+      vitrineDoodleBg || activeSettings.backgroundImage || settings.backgroundImage;
+
+    return (
+      <>
+        <Toaster position="top-center" richColors />
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <AssociadoBenefitsPage
+            settings={{
+              ...activeSettings,
+              backgroundImage: resolvedBenefitsBg,
+            }}
+            onNavigate={navigate}
+          />
         </Suspense>
       </>
     );

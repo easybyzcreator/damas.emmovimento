@@ -1,4 +1,12 @@
-export type AppRoute = 'vitrine' | 'site' | 'clube' | 'admin' | 'contrato' | 'links' | 'querofazerparte';
+export type AppRoute =
+  | 'vitrine'
+  | 'site'
+  | 'clube'
+  | 'admin'
+  | 'contrato'
+  | 'links'
+  | 'querofazerparte'
+  | 'beneficiosassociadosdamas';
 
 export type MemberStatus = 'ativo' | 'pausado' | 'inadimplente';
 
@@ -220,6 +228,10 @@ export interface BrandProfile {
   logo: string; // 1080x1080 WebP
   active: boolean;
   featured?: boolean;
+  ratingAvg?: number;
+  ratingCount?: number;
+  excellenceSeal?: boolean;
+  excellenceSealEarnedAt?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -432,6 +444,9 @@ export interface ContractRecord {
   signatureMode?: 'drawn' | 'typed';
   acceptedTerms?: boolean;
   signatureReceipt?: ContractSignatureReceipt;
+  // Fluxo venda direta -> contrato -> Asaas
+  origin?: 'admin' | 'sales_page';
+  checkoutUrl?: string;
   // Preparação Asaas (Fase 2)
   memberId?: string;
   asaasSyncStatus: 'pendente' | 'pronto' | 'sincronizado';
@@ -537,3 +552,84 @@ export interface SiteFaqItem {
   answer: string;
   active: boolean;
 }
+
+// =========================================================================
+// CATÁLOGO DE BENEFÍCIOS DO ASSOCIADO DAMAS (/beneficiosassociadosdamas)
+// =========================================================================
+
+export interface AssociadoBenefitPartner {
+  id: string;
+  businessName: string;
+  professionalName?: string;
+  category: string;
+  benefitHeadline: string; // Ex: "15% OFF em todos os procedimentos"
+  benefitDetails?: string;
+  howToUse?: string; // Ex: "Apresentar confirmação de Associada ativa no agendamento"
+  city?: string;
+  serviceMode?: ServiceMode;
+  whatsapp: string;
+  instagram?: string;
+  website?: string;
+  logo?: string;
+  active: boolean;
+  featured?: boolean;
+  order: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+// =========================================================================
+// ETAPA 2: 6 PATROCINADORES DA VITRINE + SELO DAMAS DE EXCELÊNCIA
+// =========================================================================
+
+export interface VitrineSponsorSlot {
+  id: string;
+  slotNumber: number; // 1..6
+  name?: string;
+  image: string;
+  url: string;
+  startDateBr?: string; // DD/MM/AAAA
+  endDateBr?: string; // DD/MM/AAAA
+  active: boolean;
+  updatedAt?: number;
+}
+
+export interface ExcellenceLesson {
+  id: string;
+  title: string;
+  description?: string;
+  youtubeUrl: string;
+  youtubeVideoId: string;
+  order: number;
+  active: boolean;
+}
+
+export interface ExcellenceQuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex?: number; // Presente apenas no Admin; nunca enviado à membra
+}
+
+export interface ExcellenceConfig {
+  enabled: boolean;
+  sealName: string;
+  sealImage?: string;
+  introText?: string;
+  passingScore: number; // 50..100 (padrão 80)
+  lessons: ExcellenceLesson[];
+  questions: ExcellenceQuizQuestion[];
+  updatedAt?: number;
+}
+
+export interface MemberExcellenceProgress {
+  memberId: string;
+  watchedLessonIds: string[];
+  sealEarned: boolean;
+  sealEarnedAt?: number;
+  lastScore?: number;
+  attempts: number;
+  manualGrant?: boolean;
+  updatedAt: number;
+}
+

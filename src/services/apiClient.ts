@@ -88,8 +88,17 @@ export const api = {
       `/api/public/contracts/${encodeURIComponent(slug)}/sign`,
       { method: 'POST', body: JSON.stringify(data) }
     ),
+  publicStartContractFromSales: (planKey: 'comunidade_associado' | 'somente_associado') =>
+    requestJson<{ slug: string; contract: any }>('/api/public/contracts/start-from-sales', {
+      method: 'POST',
+      body: JSON.stringify({ planKey }),
+    }),
   publicSiteContent: () =>
     requestJson<{ articles: any[]; ads: any[]; testimonials: any[] }>('/api/public/site-content', {
+      method: 'GET',
+    }),
+  publicListAssociadoBenefits: () =>
+    requestJson<{ benefits: any[] }>('/api/public/associado-benefits', {
       method: 'GET',
     }),
 
@@ -335,6 +344,34 @@ export const api = {
       { method: 'DELETE' },
       'admin'
     ),
+  adminConvertContractToMember: (contractId: string) =>
+    requestJson<{ member: any; brand?: any; contract: any; alreadyExisted: boolean }>(
+      `/api/admin/contracts/${encodeURIComponent(contractId)}/convert-to-member`,
+      { method: 'POST' },
+      'admin'
+    ),
+
+  // Admin Catálogo de Benefícios Associado Damas (/beneficiosassociadosdamas)
+  adminListAssociadoBenefits: () =>
+    requestJson<{ benefits: any[] }>('/api/admin/associado-benefits', { method: 'GET' }, 'admin'),
+  adminCreateAssociadoBenefit: (data: Record<string, unknown>) =>
+    requestJson<{ benefit: any }>(
+      '/api/admin/associado-benefits',
+      { method: 'POST', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminUpdateAssociadoBenefit: (benefitId: string, data: Record<string, unknown>) =>
+    requestJson<{ benefit: any }>(
+      `/api/admin/associado-benefits/${encodeURIComponent(benefitId)}`,
+      { method: 'PATCH', body: JSON.stringify(data) },
+      'admin'
+    ),
+  adminDeleteAssociadoBenefit: (benefitId: string) =>
+    requestJson<{ ok: boolean }>(
+      `/api/admin/associado-benefits/${encodeURIComponent(benefitId)}`,
+      { method: 'DELETE' },
+      'admin'
+    ),
 
   // Admin Site Content (Blog/Matérias + Anúncios P/M/G + Depoimentos)
   adminListSiteContent: () =>
@@ -427,4 +464,125 @@ export const api = {
       { method: 'DELETE' },
       'admin'
     ),
+
+  // Etapa 2: Vitrine 6 Sponsors + 5-Star Ratings + Selo Damas de Excelência
+  publicGetVitrineExtras: () =>
+    requestJson<{
+      sponsors: Array<{
+        id: string;
+        slotNumber: number;
+        name: string;
+        image: string;
+        url: string;
+        active: boolean;
+      }>;
+      showEmptySlots: boolean;
+      sealImage: string;
+      sealName: string;
+    }>('/api/public/vitrine-extras', { method: 'GET' }),
+
+  publicRateBrand: (brandId: string, rating: number, visitorKey: string) =>
+    requestJson<{ ratingAvg: number; ratingCount: number; userRating: number }>(
+      `/api/public/brands/${encodeURIComponent(brandId)}/rate`,
+      { method: 'POST', body: JSON.stringify({ rating, visitorKey }) }
+    ),
+
+  clubGetExcellence: () =>
+    requestJson<{
+      config: {
+        enabled: boolean;
+        sealName: string;
+        sealImage: string;
+        introText: string;
+        passingScore: number;
+        lessons: Array<{
+          id: string;
+          title: string;
+          description?: string;
+          youtubeUrl: string;
+          youtubeVideoId: string;
+          order: number;
+          active: boolean;
+        }>;
+        questions: Array<{
+          id: string;
+          question: string;
+          options: string[];
+        }>;
+      };
+      progress: {
+        memberId: string;
+        watchedLessonIds: string[];
+        sealEarned: boolean;
+        sealEarnedAt?: number;
+        lastScore?: number;
+        attempts: number;
+        manualGrant?: boolean;
+        updatedAt: number;
+      };
+    }>('/api/club/excellence', { method: 'GET' }, 'member'),
+
+  clubMarkExcellenceLessonWatched: (
+    lessonId: string,
+    watchedSeconds: number,
+    durationSeconds: number
+  ) =>
+    requestJson<{ progress: any }>(
+      '/api/club/excellence/watch',
+      {
+        method: 'POST',
+        body: JSON.stringify({ lessonId, watchedSeconds, durationSeconds }),
+      },
+      'member'
+    ),
+
+  clubSubmitExcellenceQuiz: (answers: Record<string, number>) =>
+    requestJson<{
+      passed: boolean;
+      score: number;
+      correctCount: number;
+      totalQuestions: number;
+      passingScore: number;
+      progress: any;
+    }>(
+      '/api/club/excellence/quiz',
+      { method: 'POST', body: JSON.stringify({ answers }) },
+      'member'
+    ),
+
+  adminGetVitrineSponsors: () =>
+    requestJson<{ sponsors: any[]; showEmptySlots: boolean }>(
+      '/api/admin/vitrine-sponsors',
+      { method: 'GET' },
+      'admin'
+    ),
+
+  adminSaveVitrineSponsors: (sponsors: any[], showEmptySlots: boolean) =>
+    requestJson<{ sponsors: any[]; showEmptySlots: boolean }>(
+      '/api/admin/vitrine-sponsors',
+      { method: 'PUT', body: JSON.stringify({ sponsors, showEmptySlots }) },
+      'admin'
+    ),
+
+  adminGetExcellence: () =>
+    requestJson<{ config: any; memberProgresses: any[] }>(
+      '/api/admin/excellence',
+      { method: 'GET' },
+      'admin'
+    ),
+
+  adminSaveExcellence: (config: Record<string, unknown>) =>
+    requestJson<{ config: any }>(
+      '/api/admin/excellence',
+      { method: 'PUT', body: JSON.stringify(config) },
+      'admin'
+    ),
+
+  adminToggleMemberExcellenceSeal: (memberId: string, granted: boolean) =>
+    requestJson<{ progress: any }>(
+      `/api/admin/excellence/members/${encodeURIComponent(memberId)}/seal`,
+      { method: 'POST', body: JSON.stringify({ granted }) },
+      'admin'
+    ),
 };
+

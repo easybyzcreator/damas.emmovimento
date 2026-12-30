@@ -23,6 +23,8 @@ import {
   ChevronUp,
   CreditCard,
   ShieldCheck,
+  UserPlus,
+  KeyRound,
 } from 'lucide-react';
 import {
   BrandProfile,
@@ -59,6 +61,7 @@ interface ContractsTabProps {
   members: MemberRecord[];
   brands: BrandProfile[];
   preRegs: PreRegistration[];
+  onMemberCreated?: () => void;
   onNotify: (type: 'success' | 'error', text: string) => void;
 }
 
@@ -161,6 +164,7 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
   members,
   brands,
   preRegs,
+  onMemberCreated,
   onNotify,
 }) => {
   const [subTab, setSubTab] = useState<'list' | 'template'>('list');
@@ -189,7 +193,7 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
     somente_associado: CONTRACT_PLAN_PRESETS.somente_associado.clausesText,
   });
   const [tplClauseEditorTab, setTplClauseEditorTab] = useState<'geral' | StandardContractPlanKey>(
-    'comunidade'
+    'comunidade_associado'
   );
   const [savingTemplate, setSavingTemplate] = useState(false);
 
@@ -199,6 +203,12 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [convertingId, setConvertingId] = useState<string | null>(null);
+  const [convertedModal, setConvertedModal] = useState<{
+    member: MemberRecord;
+    contract: ContractRecord;
+    alreadyExisted: boolean;
+  } | null>(null);
 
   // Create/Edit Modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -323,10 +333,61 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
     return `https://wa.me/?text=${encodeURIComponent(msg)}`;
   };
 
+  const buildMemberWelcomeWhatsAppLink = (
+    member: MemberRecord,
+    contract?: ContractRecord
+  ): string => {
+    const brandTitle = settings.brandName || 'Damas em movimento';
+    const firstName = (member.name || contract?.clientName || '').trim().split(' ')[0] || 'amiga';
+    const clubeUrl = `${origin}/clube`;
+    const benefitsUrl = `${origin}/beneficiosassociadosdamas`;
+    const isOnlyAssociado = contract?.planKey === 'somente_associado';
+
+    const msg = isOnlyAssociado
+      ? `Olá, ${firstName}! Seja muito bem-vinda ao Projeto Associado ${brandTitle}!\n\nSeu contrato e pagamento foram confirmados.\n\nAcesse o catálogo exclusivo de benefícios e descontos dos nossos parceiros pelo link:\n${benefitsUrl}\n\nSeu código de identificação:\n• WhatsApp: ${member.whatsapp}\n• Código: ${member.accessCode}\n\nQualquer dúvida, estou por aqui!`
+      : `Olá, ${firstName}! Seja muito bem-vinda à comunidade ${brandTitle}!\n\nSeu contrato e pagamento foram confirmados e seu acesso oficial ao Clube das Membras já está liberado.\n\nAcesse em: ${clubeUrl}\n• Seu WhatsApp: ${member.whatsapp}\n• Seu código de acesso: ${member.accessCode}\n\nVocê também já pode consultar seus benefícios exclusivos de Associado aqui:\n${benefitsUrl}\n\nQualquer dúvida, estou por aqui!`;
+
+    const phone = member.whatsapp || contract?.clientWhatsapp || '';
+    if (phone.replace(/\D/g, '').length >= 10) {
+      return buildWhatsAppUrl(phone, msg);
+    }
+    return `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  };
+
+  const handleConvertContractToMember = async (c: ContractRecord) => {
+    if (convertingId) return;
+    setConvertingId(c.id);
+    try {
+      const res = await api.adminConvertContractToMember(c.id);
+      const updatedContract = res.contract as ContractRecord;
+      const createdMember = res.member as MemberRecord;
+      setContracts((prev) => prev.map((item) => (item.id === updatedContract.id ? updatedContract : item)));
+      setConvertedModal({
+        member: createdMember,
+        contract: updatedContract,
+        alreadyExisted: Boolean(res.alreadyExisted),
+      });
+      onMemberCreated?.();
+      onNotify(
+        'success',
+        res.alreadyExisted
+          ? `Contrato vinculado ao cadastro existente! Código de acesso: ${createdMember.accessCode}`
+          : `Cadastro criado e código ${createdMember.accessCode} gerado com sucesso!`
+      );
+    } catch (err) {
+      onNotify(
+        'error',
+        err instanceof ApiError ? err.message : 'Não foi possível gerar o código de acesso.'
+      );
+    } finally {
+      setConvertingId(null);
+    }
+  };
+
   const resolveClausesForPlan = useCallback(
     (planKey: ContractPlanKey, tpl: ContractTemplate | null): string => {
       if (planKey === 'personalizado') {
-        return tpl?.clausesText || CONTRACT_PLAN_PRESETS.comunidade.clausesText;
+        return tpl?.clausesText || CONTRACT_PLAN_PRESETS.comunidade_associado.clausesText;
       }
       return tpl?.planClauses?.[planKey] || CONTRACT_PLAN_PRESETS[planKey].clausesText;
     },
@@ -335,7 +396,7 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
 
   const openCreateModal = () => {
     if (!template) return;
-    const initialPlan: ContractPlanKey = 'comunidade';
+    const initialPlan: ContractPlanKey = 'comunidade_associado';
     const preset = CONTRACT_PLAN_PRESETS[initialPlan];
     const baseClauses = resolveClausesForPlan(initialPlan, template);
     setEditingSigned(false);
@@ -956,6 +1017,14 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
                 const isSigned = c.status === 'assinado';
                 const isCanceled = c.status === 'cancelado';
                 const contractUrl = getContractLink(c.slug);
+                const matchedMember = c.memberId
+                  ? members.find((m) => m.id === c.memberId) || null
+                  : null;
+                const canGenerateMember =
+                  !matchedMember &&
+                  !isCanceled &&
+                  Boolean(c.clientName?.trim()) &&
+                  (c.clientWhatsapp || '').replace(/\D/g, '').length >= 10;
 
                 return (
                   <div
@@ -966,11 +1035,18 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
                       <div className="space-y-1.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="text-base font-serif font-bold truncate">
-                            {c.clientName}
+                            {c.clientName || 'Aguardando preenchimento pela cliente'}
                           </h3>
                           {c.clientTradeName && (
                             <span className="text-xs opacity-70 font-medium">
                               · {c.clientTradeName}
+                            </span>
+                          )}
+
+                          {c.origin === 'sales_page' && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+                              <Sparkles size={10} />
+                              Página de Vendas
                             </span>
                           )}
 
@@ -993,11 +1069,20 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
                             </span>
                           )}
 
-                          {isSigned && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-300 border border-sky-400/30">
-                              <CreditCard size={11} />
-                              Pronto p/ Asaas (Fase 2)
-                            </span>
+                          {matchedMember && (
+                            <a
+                              href={buildMemberWelcomeWhatsAppLink(matchedMember, c)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Clique para abrir o WhatsApp com mensagem de boas-vindas e este código"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#25D366] text-[#072012] hover:opacity-90 transition-opacity"
+                            >
+                              <KeyRound size={11} />
+                              <span className="font-mono tracking-wider">
+                                {matchedMember.accessCode}
+                              </span>
+                              <span>· Enviar Boas-Vindas</span>
+                            </a>
                           )}
                         </div>
 
@@ -1049,6 +1134,23 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
 
                       {/* Actions */}
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {canGenerateMember && (
+                          <button
+                            type="button"
+                            disabled={convertingId === c.id}
+                            onClick={() => handleConvertContractToMember(c)}
+                            className="px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-60"
+                            style={{ backgroundColor: '#25D366', color: '#072012' }}
+                            title="Cadastra a cliente automaticamente e gera o código de 6 dígitos para envio no WhatsApp"
+                          >
+                            {convertingId === c.id ? (
+                              <Loader2 size={14} className="animate-spin" />
+                            ) : (
+                              <UserPlus size={14} />
+                            )}
+                            <span>Gerar Código de Acesso</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setViewingContract(c)}
@@ -1345,9 +1447,11 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
               <div className="flex flex-wrap gap-1.5">
                 {(
                   [
-                    { id: 'comunidade', label: 'Comunidade (Anual)' },
-                    { id: 'comunidade_associado', label: 'Comunidade + Associado (Anual)' },
-                    { id: 'somente_associado', label: 'Somente Associado (Recorrente)' },
+                    {
+                      id: 'comunidade_associado',
+                      label: 'Comunidade + Benefícios de Associado (Anual)',
+                    },
+                    { id: 'somente_associado', label: 'Associado (Recorrente)' },
                     { id: 'geral', label: 'Modelo Geral / Personalizado' },
                   ] as const
                 ).map((tab) => {
@@ -2022,6 +2126,86 @@ export const ContractsTab: React.FC<ContractsTabProps> = ({
               insideModal={true}
               onCloseModal={() => setViewingContract(null)}
             />
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: CÓDIGO DE ACESSO GERADO ==================== */}
+      {convertedModal && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-3xl bg-white text-slate-900 border border-slate-200 shadow-2xl p-6 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <KeyRound size={22} />
+                </div>
+                <div>
+                  <h3 className="font-serif font-bold text-lg text-slate-900">
+                    {convertedModal.alreadyExisted
+                      ? 'Cadastro Vinculado!'
+                      : 'Código de Acesso Gerado!'}
+                  </h3>
+                  <p className="text-xs text-slate-600">
+                    {convertedModal.member.name} · {convertedModal.contract.serviceName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConvertedModal(null)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                aria-label="Fechar"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <a
+              href={buildMemberWelcomeWhatsAppLink(convertedModal.member, convertedModal.contract)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block rounded-2xl border-2 border-[#25D366] bg-[#F2FBF5] hover:bg-[#E6F8EC] transition-colors p-4 text-center space-y-1.5"
+              title="Clique para abrir o WhatsApp com mensagem de boas-vindas pronta"
+            >
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-emerald-800">
+                Clique no código para enviar boas-vindas no WhatsApp
+              </p>
+              <p className="font-mono font-extrabold text-3xl tracking-[0.25em] text-[#0B3B24]">
+                {convertedModal.member.accessCode}
+              </p>
+              <p className="text-[11px] font-bold text-emerald-700 inline-flex items-center justify-center gap-1">
+                <MessageCircle size={13} />
+                <span>Abrir WhatsApp com mensagem pronta</span>
+              </p>
+            </a>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(convertedModal.member.accessCode);
+                    onNotify('success', 'Código de acesso copiado!');
+                  } catch {
+                    onNotify('error', 'Não foi possível copiar o código.');
+                  }
+                }}
+                className="flex-1 py-2.5 px-4 rounded-xl border border-slate-300 text-slate-800 text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-slate-50 cursor-pointer"
+              >
+                <Copy size={14} />
+                <span>Copiar Código</span>
+              </button>
+              <a
+                href={buildMemberWelcomeWhatsAppLink(convertedModal.member, convertedModal.contract)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 py-2.5 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs"
+                style={{ backgroundColor: '#25D366', color: '#072012' }}
+              >
+                <MessageCircle size={14} />
+                <span>Enviar no WhatsApp</span>
+              </a>
+            </div>
           </div>
         </div>
       )}

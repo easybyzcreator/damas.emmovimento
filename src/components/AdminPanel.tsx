@@ -75,6 +75,7 @@ import { exportAdminContactsExcel } from '../utils/excelExport';
 import { WhatsAppGroupNotifyModal } from './WhatsAppGroupNotifyModal';
 import { QuestionnaireTab } from './QuestionnaireTab';
 import { SiteContentAdminTab, SiteContentSubTab } from './SiteContentAdminTab';
+import { ExcellenceSealAdminPanel } from './ExcellenceSealAdminPanel';
 
 interface AdminPanelProps {
   settings: CommunitySettings;
@@ -88,6 +89,7 @@ type AdminTab =
   | 'prereg'
   | 'questionnaire'
   | 'site_content'
+  | 'excellence'
   | 'moderation'
   | 'events'
   | 'contracts'
@@ -1146,6 +1148,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       filename: 'qrcode-querofazerparte-damas-em-movimento',
     },
     {
+      id: 'qr-beneficios',
+      title: 'Catálogo de Benefícios · Associado Damas',
+      subtitle: 'Lista de profissionais e empresas parceiras com atendimento e valores diferenciados.',
+      url: `${origin}/beneficiosassociadosdamas`,
+      route: 'beneficiosassociadosdamas' as AppRoute,
+      filename: 'qrcode-beneficios-associados-damas',
+    },
+    {
       id: 'qr-admin',
       title: 'Painel Administrativo',
       subtitle: 'Acesso exclusivo da gestão (protegido por senha).',
@@ -1160,6 +1170,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     { id: 'prereg', label: 'Pré-cadastros & Indicações', icon: UserPlus, badge: pendingPreRegsCount },
     { id: 'questionnaire', label: 'Questionário', icon: ClipboardList },
     { id: 'site_content', label: 'Site: Blog & Anúncios', icon: Newspaper },
+    { id: 'excellence', label: 'Selo de Excelência', icon: ShieldCheck },
     { id: 'moderation', label: 'Vitrine do Dia (24h)', icon: Sparkles, badge: dailyPosts.length },
     { id: 'events', label: 'Eventos & Interessadas', icon: Calendar, badge: eventInterests.length },
     { id: 'contracts', label: 'Contratos', icon: FileSignature },
@@ -1503,14 +1514,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         className="p-3 rounded-2xl border flex flex-wrap items-center justify-between gap-2"
                         style={{ borderColor: theme.primaryBorder, backgroundColor: theme.primaryTint08 }}
                       >
-                        <div>
+                        <a
+                          href={waInviteUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="group cursor-pointer rounded-xl px-2 py-1 -mx-2 -my-1 hover:bg-[#25D366]/15 transition-colors"
+                          title="Clique no código para abrir o WhatsApp com mensagem de boas-vindas pronta"
+                        >
                           <span className="text-[10px] uppercase font-bold opacity-75 block">
-                            Código de Acesso (Clube)
+                            Código de Acesso (Clube) · Clique p/ WhatsApp
                           </span>
-                          <span className="font-mono font-bold text-base tracking-widest">
+                          <span className="font-mono font-bold text-base tracking-widest group-hover:underline">
                             {member.accessCode}
                           </span>
-                        </div>
+                        </a>
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
@@ -2387,6 +2404,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             members={members}
             brands={brands}
             preRegs={preRegs}
+            onMemberCreated={loadDashboard}
             onNotify={(type, text) => {
               if (type === 'success') toast.success(text);
               else toast.error(text);
@@ -2408,9 +2426,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           <SiteContentAdminTab
             settings={settingsForm}
             brands={brands}
+            members={members}
             initialSubTab={siteContentInitialSubTab}
             onSaveSettingsPatch={handleSaveQuestionnaireSettings}
           />
+        )}
+
+        {/* ==================== TAB 2D: SELO DAMAS DE EXCELÊNCIA ==================== */}
+        {activeTab === 'excellence' && (
+          <ExcellenceSealAdminPanel theme={theme} members={members} />
         )}
 
         {/* ==================== TAB 6: ÁREAS DE ATUAÇÃO ==================== */}
@@ -3205,6 +3229,30 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       value={settingsForm.instagramUrl || ''}
                       onChange={(e) => setSettingsForm({ ...settingsForm, instagramUrl: e.target.value })}
                       placeholder="@damasemmovimento"
+                      className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold mb-1">TikTok da Comunidade</label>
+                    <input
+                      type="text"
+                      value={settingsForm.siteFooterTiktokUrl || ''}
+                      onChange={(e) =>
+                        setSettingsForm({ ...settingsForm, siteFooterTiktokUrl: e.target.value })
+                      }
+                      placeholder="@damasemmovimento ou https://www.tiktok.com/@..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold mb-1">YouTube da Comunidade</label>
+                    <input
+                      type="text"
+                      value={settingsForm.siteFooterYoutubeUrl || ''}
+                      onChange={(e) =>
+                        setSettingsForm({ ...settingsForm, siteFooterYoutubeUrl: e.target.value })
+                      }
+                      placeholder="https://youtube.com/@..."
                       className="w-full px-3.5 py-2.5 rounded-xl border text-sm"
                     />
                   </div>

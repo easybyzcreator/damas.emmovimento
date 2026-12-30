@@ -34,6 +34,7 @@ import {
   Share2,
   Menu,
   Check,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   AppRoute,
@@ -49,12 +50,15 @@ import { getBrandTheme } from '../utils/brandTheme';
 import { api } from '../services/apiClient';
 import {
   buildInstagramUrl,
+  buildTiktokUrl,
   buildWhatsAppUrl,
   formatInstagramHandle,
   sanitizeExternalUrl,
 } from '../utils/brDate';
 import { resolveAmbientAudioUrl, useAmbientMusic } from '../utils/ambientAudio';
 import {
+  DEFAULT_EXCELLENCE_SEAL_CONTENT,
+  DEFAULT_EXCELLENCE_SEAL_IMAGE,
   DEFAULT_FOUNDER_CONTENT,
   DEFAULT_PARTNER_CONTENT,
   DEFAULT_SITE_FAQ_ITEMS,
@@ -63,6 +67,7 @@ import {
 import { PreRegisterModal } from './PreRegisterModal';
 import { OfficialSiteHero } from './OfficialSiteHero';
 import { WhatsAppIcon } from './WhatsAppIcon';
+import { TikTokIcon } from './TikTokIcon';
 
 const SERVICE_MODE_LABELS: Record<string, string> = {
   presencial: 'Presencial',
@@ -398,7 +403,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
   const footerFacebookUrl = sanitizeExternalUrl(settings.siteFooterFacebookUrl || '');
   const footerYoutubeUrl = sanitizeExternalUrl(settings.siteFooterYoutubeUrl || '');
   const footerLinkedinUrl = sanitizeExternalUrl(settings.siteFooterLinkedinUrl || '');
-  const footerTiktokUrl = sanitizeExternalUrl(settings.siteFooterTiktokUrl || '');
+  const footerTiktokUrl = buildTiktokUrl(settings.siteFooterTiktokUrl || '');
   const footerEmail = (settings.siteFooterEmail || '').trim();
   const footerCity = (settings.siteFooterCity || 'Cabreúva · SP & Região').trim();
   const footerDescription =
@@ -841,13 +846,22 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
               })}
             </div>
           </div>
+        </div>
+      </section>
 
-          {/* ==================== ESPAÇO PUBLICITÁRIO GRANDE (LARGURA TOTAL) ==================== */}
-          <div id="anuncio-grande" className="space-y-4 scroll-mt-8">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] flex items-center gap-2 text-[#15803D]">
-              <Megaphone size={14} />
-              <span>Parceiro / Anunciante</span>
-            </p>
+      {/* ==================== FAIXA EXCLUSIVA: ESPAÇO PUBLICITÁRIO GRANDE (G) COM FUNDO PRÓPRIO ==================== */}
+      <section
+        id="anuncio-grande"
+        className="relative z-10 w-full py-12 sm:py-16 border-y-2 border-[#0B3B24]/20 scroll-mt-8"
+        style={{
+          background: 'linear-gradient(135deg, #CBE5D6 0%, #E1F1E7 50%, #C4E0CF 100%)',
+        }}
+      >
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-4">
+          <p className="text-xs font-extrabold uppercase tracking-[0.2em] flex items-center gap-2 text-[#0B3B24]">
+            <Megaphone size={14} className="text-[#15803D]" />
+            <span>Parceiro / Anunciante · Espaço Prime</span>
+          </p>
 
             {largeAds.length > 0 ? (
               <div className="space-y-5">
@@ -855,12 +869,13 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                   <motion.div
                     key={ad.id}
                     {...revealUp(0)}
-                    className="rounded-[2rem] bg-white border border-[#15803D]/25 overflow-hidden shadow-xl grid grid-cols-1 md:grid-cols-12"
+                    className="rounded-[2rem] border-2 border-[#4ADE80]/55 overflow-hidden shadow-[0_20px_50px_rgba(7,42,25,0.28)] grid grid-cols-1 md:grid-cols-12 text-white"
+                    style={{ background: 'linear-gradient(145deg, #0D472B 0%, #072A19 100%)' }}
                   >
                     {ad.image && (
                       <div
                         onClick={() => setSelectedAd(ad)}
-                        className="md:col-span-6 min-h-[220px] sm:min-h-[280px] bg-stone-100 overflow-hidden cursor-pointer group"
+                        className="md:col-span-6 min-h-[220px] sm:min-h-[280px] bg-white/5 overflow-hidden cursor-pointer group border-b md:border-b-0 md:border-r border-white/15"
                       >
                         <img
                           src={ad.image}
@@ -875,18 +890,18 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                     <div
                       className={`${ad.image ? 'md:col-span-6' : 'md:col-span-12'} p-6 sm:p-9 flex flex-col justify-center gap-4`}
                     >
-                      <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#15803D]">
-                        Anunciante em Destaque
+                      <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#4ADE80]">
+                        Patrocinador Prime · Destaque Exclusivo
                       </p>
                       <h3
                         onClick={() => setSelectedAd(ad)}
-                        className="font-serif font-bold text-2xl sm:text-3xl leading-snug text-[#0C261A] hover:text-[#15803D] transition-colors cursor-pointer"
-                        style={{ color: '#0C261A' }}
+                        className="font-serif font-bold text-2xl sm:text-3xl leading-snug text-white hover:text-[#86EFAC] transition-colors cursor-pointer"
+                        style={{ color: '#FFFFFF' }}
                       >
                         {ad.advertiserName}
                       </h3>
                       {ad.description && (
-                        <p className="text-sm sm:text-base leading-relaxed line-clamp-3 text-[#3A5246]">
+                        <p className="text-sm sm:text-base leading-relaxed line-clamp-3 text-[#D1E7DB]">
                           {ad.description}
                         </p>
                       )}
@@ -896,7 +911,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                             href={ad.ctaUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-[#0B3B24] text-white hover:bg-[#115535] shadow-md transition-transform hover:scale-[1.02] whitespace-nowrap"
+                            className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-[#25D366] text-[#072616] hover:bg-[#1ebe5d] shadow-lg transition-transform hover:scale-[1.02] whitespace-nowrap"
                           >
                             <span>{ad.ctaLabel || 'Saiba Mais'}</span>
                             <ExternalLink size={14} />
@@ -905,7 +920,7 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                         <button
                           type="button"
                           onClick={() => setSelectedAd(ad)}
-                          className="text-xs font-semibold text-[#15803D]/85 hover:text-[#0B3B24] hover:underline cursor-pointer transition-colors"
+                          className="text-xs font-semibold text-[#86EFAC] hover:text-white hover:underline cursor-pointer transition-colors"
                         >
                           + detalhes
                         </button>
@@ -917,31 +932,32 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
             ) : (
               <motion.div
                 {...revealUp(0)}
-                className="rounded-[2rem] bg-white border-2 border-dashed border-[#15803D]/35 p-6 sm:p-10 flex flex-col md:flex-row items-center justify-between gap-6 shadow-sm"
+                className="rounded-[2rem] border-2 border-dashed border-[#4ADE80]/65 p-6 sm:p-10 flex flex-col md:flex-row items-center justify-between gap-6 shadow-[0_20px_50px_rgba(7,42,25,0.25)] text-white"
+                style={{ background: 'linear-gradient(145deg, #0D472B 0%, #072A19 100%)' }}
               >
                 <div className="space-y-2.5 text-center md:text-left max-w-2xl">
-                  <p className="text-xs font-bold text-[#15803D]">
-                    Espaço Aberto · Tamanho Grande (G) · Banner Principal em Largura Total
+                  <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#4ADE80]">
+                    Espaço Prime · Tamanho Grande (G) · Banner Principal Exclusivo
                   </p>
                   <h3
-                    className="font-serif font-bold text-2xl sm:text-3xl leading-snug text-[#0C261A]"
-                    style={{ color: '#0C261A' }}
+                    className="font-serif font-bold text-2xl sm:text-3xl leading-snug text-white"
+                    style={{ color: '#FFFFFF' }}
                   >
                     Sua marca em destaque máximo para toda a comunidade
                   </h3>
-                  <p className="text-xs sm:text-sm leading-relaxed text-[#435D50]">
-                    Espaço nobre logo abaixo da Vitrine de Marcas, com banner amplo, descrição completa e botão direto para seu WhatsApp, Instagram ou site.
+                  <p className="text-xs sm:text-sm leading-relaxed text-[#D1E7DB]">
+                    Espaço nobre logo abaixo dos 12 destaques da Vitrine, com fundo exclusivo de alta visibilidade, banner amplo, descrição completa e botão direto para seu WhatsApp, Instagram ou site.
                   </p>
                 </div>
 
-                {buildAdvertiseUrl('GRANDE (G)') ? (
+                {buildAdvertiseUrl('GRANDE (G) · ESPAÇO PRIME') ? (
                   <a
-                    href={buildAdvertiseUrl('GRANDE (G)')}
+                    href={buildAdvertiseUrl('GRANDE (G) · ESPAÇO PRIME')}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="shrink-0 inline-flex items-center gap-2 px-6 py-3.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-[#25D366] text-white hover:bg-[#1ebe5d] shadow-lg transition-transform hover:scale-[1.02] whitespace-nowrap"
+                    className="shrink-0 inline-flex items-center gap-2 px-6 py-3.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-[#25D366] text-[#072616] hover:bg-[#1ebe5d] shadow-lg transition-transform hover:scale-[1.02] whitespace-nowrap"
                   >
-                    <WhatsAppIcon size={17} className="text-white" />
+                    <WhatsAppIcon size={17} className="text-[#072616]" />
                     <span>Quero Anunciar Aqui</span>
                   </a>
                 ) : (
@@ -956,7 +972,6 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                 )}
               </motion.div>
             )}
-          </div>
         </div>
       </section>
 
@@ -1116,6 +1131,53 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
               </div>
             </motion.div>
           )}
+
+          {/* ==================== SELO DAMAS DE EXCELÊNCIA ==================== */}
+          <motion.div
+            id="selo-excelencia"
+            {...revealUp(0.06)}
+            className="rounded-[2rem] bg-[#FAFDFB] border-2 border-[#4ADE80]/35 p-6 sm:p-9 shadow-2xl scroll-mt-8 text-[#0C261A]"
+          >
+            <div className="flex flex-col md:flex-row items-center gap-6 sm:gap-9">
+              <div className="w-36 h-36 sm:w-44 sm:h-44 shrink-0 rounded-3xl bg-white border-2 border-[#0B3B24]/15 shadow-md p-3 flex items-center justify-center">
+                <img
+                  src={DEFAULT_EXCELLENCE_SEAL_IMAGE}
+                  alt={DEFAULT_EXCELLENCE_SEAL_CONTENT.title}
+                  referrerPolicy="no-referrer"
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+
+              <div className="flex-1 text-center md:text-left space-y-3">
+                <p className="text-xs font-extrabold uppercase tracking-[0.2em] inline-flex items-center gap-1.5 text-[#15803D]">
+                  <ShieldCheck size={15} />
+                  <span>{DEFAULT_EXCELLENCE_SEAL_CONTENT.kicker}</span>
+                </p>
+                <h2
+                  className="text-2xl sm:text-3xl font-serif font-bold leading-tight text-[#0C261A]"
+                  style={{ color: '#0C261A' }}
+                >
+                  {DEFAULT_EXCELLENCE_SEAL_CONTENT.title}
+                </h2>
+                <p className="text-xs sm:text-sm leading-relaxed text-[#3E574A]">
+                  {DEFAULT_EXCELLENCE_SEAL_CONTENT.fullDescription}
+                </p>
+                <div className="pt-1 flex flex-wrap items-center justify-center md:justify-start gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('vitrine')}
+                    className="inline-flex items-center gap-2 px-5 py-3 rounded-full text-xs font-extrabold uppercase tracking-wider bg-[#0B3B24] hover:bg-[#115535] text-white shadow-md transition-transform hover:scale-[1.02] cursor-pointer whitespace-nowrap"
+                  >
+                    <Store size={14} className="text-[#4ADE80]" />
+                    <span>Ver Marcas na Vitrine</span>
+                    <ArrowRight size={14} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </motion.div>
         </div>
       </section>
 
@@ -2035,67 +2097,77 @@ export const OfficialSite: React.FC<OfficialSiteProps> = ({
                 </span>
               </div>
 
-              {(footerFacebookUrl ||
-                footerYoutubeUrl ||
-                footerLinkedinUrl ||
-                footerTiktokUrl ||
-                (footerEmail && footerInstagramUrl)) && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {footerFacebookUrl && (
-                    <a
-                      href={footerFacebookUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
-                    >
-                      <Facebook size={13} />
-                      <span>Facebook</span>
-                    </a>
-                  )}
-                  {footerYoutubeUrl && (
-                    <a
-                      href={footerYoutubeUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
-                    >
-                      <Youtube size={13} />
-                      <span>YouTube</span>
-                    </a>
-                  )}
-                  {footerLinkedinUrl && (
-                    <a
-                      href={footerLinkedinUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
-                    >
-                      <Linkedin size={13} />
-                      <span>LinkedIn</span>
-                    </a>
-                  )}
-                  {footerTiktokUrl && (
-                    <a
-                      href={footerTiktokUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
-                    >
-                      <Share2 size={13} />
-                      <span>TikTok</span>
-                    </a>
-                  )}
-                  {footerEmail && footerInstagramUrl && (
-                    <a
-                      href={`mailto:${footerEmail}`}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
-                    >
-                      <Mail size={13} />
-                      <span>E-mail</span>
-                    </a>
-                  )}
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {footerTiktokUrl ? (
+                  <a
+                    href={footerTiktokUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
+                  >
+                    <TikTokIcon size={13} />
+                    <span>TikTok</span>
+                  </a>
+                ) : (
+                  <span
+                    title="TikTok · Link em breve"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 text-xs font-semibold text-emerald-100/85 select-none"
+                  >
+                    <TikTokIcon size={13} />
+                    <span>TikTok</span>
+                  </span>
+                )}
+                {footerYoutubeUrl ? (
+                  <a
+                    href={footerYoutubeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
+                  >
+                    <Youtube size={13} />
+                    <span>YouTube</span>
+                  </a>
+                ) : (
+                  <span
+                    title="YouTube · Link em breve"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 text-xs font-semibold text-emerald-100/85 select-none"
+                  >
+                    <Youtube size={13} />
+                    <span>YouTube</span>
+                  </span>
+                )}
+                {footerFacebookUrl && (
+                  <a
+                    href={footerFacebookUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
+                  >
+                    <Facebook size={13} />
+                    <span>Facebook</span>
+                  </a>
+                )}
+                {footerLinkedinUrl && (
+                  <a
+                    href={footerLinkedinUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
+                  >
+                    <Linkedin size={13} />
+                    <span>LinkedIn</span>
+                  </a>
+                )}
+                {footerEmail && footerInstagramUrl && (
+                  <a
+                    href={`mailto:${footerEmail}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-white/15 bg-white/5 hover:bg-[#25D366] hover:text-[#062214] hover:border-[#25D366] text-xs font-semibold text-emerald-100 transition-all"
+                  >
+                    <Mail size={13} />
+                    <span>E-mail</span>
+                  </a>
+                )}
+              </div>
             </div>
 
             {/* Col 3: Secondary Actions in Muted Condensed Display + Highlighted CTA */}

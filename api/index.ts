@@ -269,11 +269,34 @@ interface ContractRecord {
   signatureMode?: 'drawn' | 'typed';
   acceptedTerms?: boolean;
   signatureReceipt?: ContractSignatureReceipt;
+  origin?: 'admin' | 'sales_page';
+  checkoutUrl?: string;
   memberId?: string;
   asaasSyncStatus: 'pendente' | 'pronto' | 'sincronizado';
   asaasCustomerId?: string;
   asaasSubscriptionId?: string;
   adminNotes?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+interface AssociadoBenefitPartner {
+  id: string;
+  businessName: string;
+  professionalName?: string;
+  category: string;
+  benefitHeadline: string;
+  benefitDetails?: string;
+  howToUse?: string;
+  city?: string;
+  serviceMode?: ServiceMode;
+  whatsapp: string;
+  instagram?: string;
+  website?: string;
+  logo?: string;
+  active: boolean;
+  featured?: boolean;
+  order: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -3274,7 +3297,15 @@ export function createApiApp(): Express {
             : undefined,
         siteFooterTiktokUrl:
           body.siteFooterTiktokUrl !== undefined
-            ? sanitizeExternalUrl(cleanString(body.siteFooterTiktokUrl, 300))
+            ? (() => {
+                const raw = cleanString(body.siteFooterTiktokUrl, 300);
+                if (!raw) return '';
+                if (/^https?:\/\//i.test(raw) || /tiktok\.com/i.test(raw)) {
+                  return sanitizeExternalUrl(raw);
+                }
+                const handle = raw.replace(/^@+/, '').replace(/[^a-zA-Z0-9._]/g, '');
+                return handle ? `https://www.tiktok.com/@${handle}` : '';
+              })()
             : undefined,
         showcaseSubtitle: cleanString(body.showcaseSubtitle, 240),
         showcaseJoinLabel: cleanString(body.showcaseJoinLabel, 80),
@@ -3501,14 +3532,228 @@ export function createApiApp(): Express {
       }
 
       const contract = upgradeLegacyContractDefaults(foundDoc.data() as ContractRecord);
+      let resolvedCheckoutUrl = contract.checkoutUrl
+        ? sanitizeExternalUrl(contract.checkoutUrl)
+        : '';
+      if (!resolvedCheckoutUrl && contract.planKey && contract.planKey !== 'personalizado') {
+        const cfgSnap = await getDoc(doc(db, 'configuracoes', 'site')).catch(() => null);
+        const salesLinks = (cfgSnap?.data() as Record<string, any> | undefined)?.salesPlanLinks || {};
+        const rawLink =
+          contract.planKey === 'comunidade_associado'
+            ? salesLinks.comunidadeAssociado
+            : contract.planKey === 'somente_associado'
+              ? salesLinks.somenteAssociado
+              : salesLinks.comunidade;
+        resolvedCheckoutUrl = sanitizeExternalUrl(cleanString(rawLink, 400));
+      }
       return res.json({
-        contract: sanitizeContractRecordPublic(contract),
+        contract: sanitizeContractRecordPublic({
+          ...contract,
+          ...(resolvedCheckoutUrl ? { checkoutUrl: resolvedCheckoutUrl } : {}),
+        }),
         brandLogo: '/easybyz-contract-logo.png',
         brandName: 'EASY BYZ CREATOR',
       });
     } catch (err) {
       console.error('[public/contracts/:slug GET] error:', err);
       return res.status(500).json({ error: 'Erro ao carregar contrato.' });
+    }
+  });
+
+  const salesContractStartBuckets = new Map<string, number[]>();
+  const SALES_PLAN_SERVER_DEFAULTS: Record<
+    'comunidade_associado' | 'somente_associado',
+    {
+      serviceName: string;
+      periodicity: ContractPeriodicity;
+      periodicityLabel: string;
+      monthlyValue: number;
+      activationInstructions: string;
+      clausesText: string;
+      salesLinkField: 'comunidadeAssociado' | 'somenteAssociado';
+      slugPrefix: string;
+    }
+  > = {
+    comunidade_associado: {
+      serviceName: 'Plano Comunidade + Benefícios de Associado Damas em movimento',
+      periodicity: 'anual',
+      periodicityLabel: 'ANUAL (COBRANÇA MENSAL RECORRENTE · RENOVAÇÃO AUTOMÁTICA)',
+      monthlyValue: 58.8,
+      salesLinkField: 'comunidadeAssociado',
+      slugPrefix: 'comunidade-associado',
+      activationInstructions: [
+        'Para ativar o seu acesso completo ao Clube das Membras, publicar sua marca na Vitrine Pública e liberar os benefícios do Projeto Associado Damas, a CONTRATANTE deverá seguir os passos abaixo:',
+        '',
+        '1. Confirmação de Cadastro e Assinatura: Preencher corretamente todos os dados cadastrais deste contrato e concluir a assinatura eletrônica ao final da página.',
+        '',
+        '2. Pagamento da Mensalidade: Após concluir a assinatura, finalize o pagamento pelo link seguro do Asaas. Assim que confirmado, a gestão liberará o seu código individual de acesso ao Clube e à rede de benefícios.',
+        '',
+        '3. Envio da Identidade Visual: Enviar o logotipo da marca em alta resolução (1080×1080, preferencialmente com fundo branco ou claro), descrição dos produtos/serviços, WhatsApp, Instagram e site (se houver).',
+        '',
+        '4. Prazo de Ativação: A liberação integral ocorre em até 2 dias úteis após a assinatura deste contrato e confirmação do primeiro pagamento.',
+      ].join('\n'),
+      clausesText: [
+        'CLÁUSULA 1 – DO OBJETO (PLANO COMUNIDADE + BENEFÍCIOS DE ASSOCIADO)',
+        'O presente contrato tem por objeto a adesão completa da CONTRATANTE ao ecossistema DAMAS EM MOVIMENTO, reunindo: (a) presença oficial da marca na Vitrine Pública, acesso ao Clube das Membras (Vitrine do Dia 24h, diretório interno, grupo oficial e agenda de encontros presenciais); e (b) acesso integral à rede de benefícios, descontos e condições diferenciadas do Projeto Associado Damas.',
+        '',
+        'CLÁUSULA 2 – REGRAS DO PROJETO ASSOCIADO DAMAS E ACESSO INDIVIDUAL',
+        '2.1. O acesso ao Clube das Membras, aos grupos oficiais e à rede de benefícios do Associado Damas é estritamente pessoal e intransferível.',
+        '2.2. Os descontos e condições especiais oferecidos pelas marcas parceiras do Associado Damas são válidos enquanto a assinatura da CONTRATANTE estiver ativa e em dia, observadas as regras divulgadas por cada estabelecimento ou profissional parceiro.',
+        '',
+        'CLÁUSULA 3 – VIGÊNCIA ANUAL, VALORES E RENOVAÇÃO AUTOMÁTICA',
+        '3.1. O presente contrato possui vigência anual de 12 (doze) meses, com cobrança mensal recorrente no valor indicado no Quadro 03, expresso em moeda corrente nacional (Real - R$).',
+        '3.2. Ao término do ciclo de 12 (doze) meses, o contrato será renovado automaticamente por igual período anual, salvo manifestação expressa de não renovação enviada à gestão com antecedência mínima de 30 (trinta) dias antes da data de renovação.',
+        '3.3. O não pagamento da parcela até a data de vencimento poderá ocasionar a suspensão temporária da marca na Vitrine Pública, do acesso ao Clube e do usufruto dos benefícios do Associado Damas até a regularização.',
+        '3.4. Em caso de atraso superior ao prazo de tolerância, poderão incidir multa moratória de 2% sobre o valor em atraso e juros de mora de 1% ao mês.',
+        '',
+        'CLÁUSULA 4 – POLÍTICA DE ARREPENDIMENTO E CANCELAMENTO',
+        '4.1. A CONTRATANTE possui direito de arrependimento integral no prazo de 7 (sete) dias corridos contados da contratação inicial.',
+        '4.2. Após o prazo de 7 (sete) dias, não há reembolso de parcelas já pagas. Por se tratar de adesão com condição diferenciada de contrato anual, o pedido de cancelamento antecipado deverá ser formalizado junto à gestão antes do próximo vencimento, sujeitando-se às condições vigentes de encerramento do ciclo anual.',
+        '',
+        'CLÁUSULA 5 – CONDUTA, ÉTICA E RESPONSABILIDADE PELOS SERVIÇOS',
+        '5.1. Cada empreendedora é integralmente responsável pela veracidade das informações publicadas em seu perfil, pelos preços praticados, pela qualidade de seus produtos/serviços e pelas negociações realizadas diretamente com clientes ou colegas.',
+        '5.2. A CONTRATADA atua como facilitadora de conexões, vitrine digital e curadoria da rede Associado Damas, não intermediando pagamentos nem respondendo solidariamente pela prestação direta de serviços entre parceiras e clientes finais.',
+        '',
+        'CLÁUSULA 6 – PRIVACIDADE E USO DE IMAGEM DA MARCA',
+        'A CONTRATANTE autoriza a exibição pública do nome da marca, logotipo, descrição, cidade, Instagram, site e WhatsApp comercial na Vitrine Pública, Site Institucional e materiais de divulgação da comunidade enquanto mantiver o contrato ativo.',
+        '',
+        'CLÁUSULA 7 – FORO',
+        'Fica eleito o foro da comarca da sede da CONTRATADA para dirimir quaisquer dúvidas ou controvérsias oriundas deste instrumento, com renúncia expressa a qualquer outro.',
+      ].join('\n'),
+    },
+    somente_associado: {
+      serviceName: 'Plano Associado Damas (Rede de Benefícios)',
+      periodicity: 'mensal',
+      periodicityLabel: 'MENSAL (ASSINATURA RECORRENTE)',
+      monthlyValue: 36.9,
+      salesLinkField: 'somenteAssociado',
+      slugPrefix: 'associado-damas',
+      activationInstructions: [
+        'Para ativar o seu acesso à rede de descontos e benefícios do Projeto Associado Damas, a CONTRATANTE deverá seguir os passos abaixo:',
+        '',
+        '1. Confirmação de Cadastro e Assinatura: Preencher seus dados pessoais neste contrato e concluir a assinatura eletrônica ao final da página.',
+        '',
+        '2. Pagamento da Assinatura Mensal: Após concluir a assinatura, finalize o pagamento pelo link seguro do Asaas conforme o Quadro 03.',
+        '',
+        '3. Liberação dos Benefícios: Após a confirmação do pagamento, a gestão liberará em até 1 dia útil a sua confirmação de Associada ativa e o link de acesso ao Catálogo de Benefícios Associado Damas.',
+      ].join('\n'),
+      clausesText: [
+        'CLÁUSULA 1 – DO OBJETO (PLANO ASSOCIADO)',
+        '1.1. O presente instrumento tem por objeto a adesão da CONTRATANTE exclusivamente à rede de benefícios e vantagens do Projeto Associado Damas, integrante do ecossistema DAMAS EM MOVIMENTO.',
+        '1.2. Este plano confere acesso ao catálogo de descontos, condições diferenciadas e ações especiais junto às marcas e profissionais parceiros credenciados, não contemplando cadastro de marca na Vitrine Pública, divulgação na Vitrine do Dia 24h ou participação no grupo comercial de empreendedoras (exclusivos do plano Comunidade + Benefícios de Associado).',
+        '',
+        'CLÁUSULA 2 – USO PESSOAL DOS BENEFÍCIOS',
+        '2.1. A condição de Associada é pessoal e intransferível, podendo ser exigida comprovação de assinatura ativa no momento da utilização dos benefícios junto às parceiras.',
+        '2.2. Os descontos e condições especiais seguem as regras informadas por cada parceira participante e podem ser atualizados conforme a curadoria da rede.',
+        '',
+        'CLÁUSULA 3 – ASSINATURA MENSAL RECORRENTE E VENCIMENTO',
+        '3.1. A presente adesão opera sob regime de assinatura mensal recorrente, sem fidelidade anual, no valor indicado no Quadro 03, expresso em moeda corrente nacional (Real - R$).',
+        '3.2. O não pagamento da mensalidade até a data de vencimento suspenderá automaticamente o direito ao uso dos benefícios da rede até a regularização.',
+        '',
+        'CLÁUSULA 4 – ARREPENDIMENTO E CANCELAMENTO SIMPLIFICADO',
+        '4.1. A CONTRATANTE possui direito de arrependimento integral no prazo de 7 (sete) dias corridos contados da adesão inicial.',
+        '4.2. Após esse prazo, a assinatura poderá ser cancelada a qualquer momento, sem multa rescisória, mediante solicitação à gestão com antecedência mínima de 5 (cinco) dias antes do próximo vencimento. Não há reembolso proporcional de mensalidades já pagas referentes ao ciclo em curso.',
+        '',
+        'CLÁUSULA 5 – RESPONSABILIDADE DAS PARCEIRAS',
+        'A CONTRATADA realiza a curadoria e divulgação da rede Associado Damas, sendo cada empresa ou profissional parceira integralmente responsável pela entrega, garantia, preços e qualidade dos produtos ou serviços adquiridos pela CONTRATANTE.',
+        '',
+        'CLÁUSULA 6 – PRIVACIDADE DE DADOS',
+        'Os dados cadastrais informados neste contrato serão utilizados exclusivamente para controle de assinatura, validação da condição de Associada ativa e comunicação de novidades e benefícios da rede.',
+        '',
+        'CLÁUSULA 7 – FORO',
+        'Fica eleito o foro da comarca da sede da CONTRATADA para dirimir quaisquer dúvidas ou controvérsias oriundas deste instrumento, com renúncia expressa a qualquer outro.',
+      ].join('\n'),
+    },
+  };
+
+  app.post('/api/public/contracts/start-from-sales', async (req, res) => {
+    try {
+      const ip = extractClientIp(req);
+      const now = Date.now();
+      const windowMs = 10 * 60 * 1000;
+      const history = (salesContractStartBuckets.get(ip) || []).filter((ts) => now - ts < windowMs);
+      if (history.length >= 10) {
+        return res.status(429).json({
+          error: 'Muitas tentativas em sequência. Aguarde alguns instantes e tente novamente.',
+        });
+      }
+      history.push(now);
+      salesContractStartBuckets.set(ip, history);
+
+      const rawPlanKey = String(req.body?.planKey || '').trim().toLowerCase();
+      if (rawPlanKey !== 'comunidade_associado' && rawPlanKey !== 'somente_associado') {
+        return res.status(400).json({ error: 'Plano inválido selecionado.' });
+      }
+      const planKey = rawPlanKey as 'comunidade_associado' | 'somente_associado';
+      const preset = SALES_PLAN_SERVER_DEFAULTS[planKey];
+
+      const [template, cfgSnap] = await Promise.all([
+        getContractTemplateFromDb(),
+        getDoc(doc(db, 'configuracoes', 'site')).catch(() => null),
+      ]);
+
+      const salesLinks = (cfgSnap?.data() as Record<string, any> | undefined)?.salesPlanLinks || {};
+      const checkoutUrl = sanitizeExternalUrl(cleanString(salesLinks[preset.salesLinkField], 400));
+
+      const todayParts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Sao_Paulo',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      }).formatToParts(new Date(now));
+      const dayNum = Math.min(28, Math.max(1, Number(todayParts.find((p) => p.type === 'day')?.value || '10')));
+      const firstDueDateBr = `${todayParts.find((p) => p.type === 'day')?.value || '10'}/${
+        todayParts.find((p) => p.type === 'month')?.value || '01'
+      }/${todayParts.find((p) => p.type === 'year')?.value || '2026'}`;
+
+      const id = generateId('ctr');
+      const slug = buildContractSlug(preset.slugPrefix);
+      const customPlanClauses = (template.planClauses?.[planKey] || '').trim();
+
+      const contract: ContractRecord = stripUndefined({
+        id,
+        slug,
+        status: 'aguardando_assinatura' as const,
+        origin: 'sales_page' as const,
+        checkoutUrl: checkoutUrl || undefined,
+        title: template.title,
+        contractorName: template.contractorName,
+        contractorBrand: template.contractorBrand,
+        contractorDocument: template.contractorDocument,
+        contractorAddress: template.contractorAddress,
+        contractorContact: template.contractorContact,
+        clientName: '',
+        clientTradeName: '',
+        clientCpfCnpj: '',
+        clientBirthDate: '',
+        clientEmail: '',
+        clientWhatsapp: '',
+        clientAddress: '',
+        planKey,
+        includeExtraBrand: false,
+        serviceName: preset.serviceName,
+        periodicity: preset.periodicity,
+        periodicityLabel: preset.periodicityLabel,
+        monthlyValue: preset.monthlyValue,
+        setupFee: 0,
+        billingDay: dayNum,
+        firstDueDateBr,
+        activationInstructions: preset.activationInstructions,
+        clausesText: customPlanClauses || preset.clausesText,
+        asaasSyncStatus: 'pendente' as const,
+        adminNotes: 'Iniciado pela página /querofazerparte',
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      await setDoc(doc(db, 'eventos_interesses', `${CONTRACT_DOC_PREFIX}${id}`), contract);
+      return res.status(201).json({
+        slug,
+        contract: sanitizeContractRecordPublic(contract),
+      });
+    } catch (err) {
+      console.error('[public/contracts/start-from-sales POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao preparar o contrato do plano selecionado.' });
     }
   });
 
@@ -3670,7 +3915,27 @@ export function createApiApp(): Express {
         }).catch(() => undefined);
       }
 
-      return res.json({ contract: sanitizeContractRecordPublic(updated) });
+      let resolvedCheckoutUrl = updated.checkoutUrl
+        ? sanitizeExternalUrl(updated.checkoutUrl)
+        : '';
+      if (!resolvedCheckoutUrl && updated.planKey && updated.planKey !== 'personalizado') {
+        const cfgSnap = await getDoc(doc(db, 'configuracoes', 'site')).catch(() => null);
+        const salesLinks = (cfgSnap?.data() as Record<string, any> | undefined)?.salesPlanLinks || {};
+        const rawLink =
+          updated.planKey === 'comunidade_associado'
+            ? salesLinks.comunidadeAssociado
+            : updated.planKey === 'somente_associado'
+              ? salesLinks.somenteAssociado
+              : salesLinks.comunidade;
+        resolvedCheckoutUrl = sanitizeExternalUrl(cleanString(rawLink, 400));
+      }
+
+      return res.json({
+        contract: sanitizeContractRecordPublic({
+          ...updated,
+          ...(resolvedCheckoutUrl ? { checkoutUrl: resolvedCheckoutUrl } : {}),
+        }),
+      });
     } catch (err) {
       console.error('[public/contracts/:slug/sign POST] error:', err);
       return res.status(500).json({ error: 'Erro ao registrar assinatura eletrônica.' });
@@ -3812,6 +4077,137 @@ export function createApiApp(): Express {
     } catch (err) {
       console.error('[admin/contracts POST] error:', err);
       return res.status(500).json({ error: 'Erro ao criar contrato.' });
+    }
+  });
+
+  app.post('/api/admin/contracts/:id/convert-to-member', requireAdmin, async (req, res) => {
+    try {
+      const contractId = cleanString(req.params.id, 120);
+      const docId = contractId.startsWith(CONTRACT_DOC_PREFIX)
+        ? contractId
+        : `${CONTRACT_DOC_PREFIX}${contractId}`;
+      const contractRef = doc(db, 'eventos_interesses', docId);
+      const contractSnap = await getDoc(contractRef);
+      if (!contractSnap.exists()) {
+        return res.status(404).json({ error: 'Contrato não encontrado.' });
+      }
+
+      const contract = contractSnap.data() as ContractRecord;
+      const clientName = cleanString(contract.clientName, 120);
+      const whatsappRaw = cleanString(contract.clientWhatsapp, 30);
+      const whatsappNormalized = normalizePhoneBR(whatsappRaw);
+
+      if (!clientName || whatsappNormalized.length < 10) {
+        return res.status(400).json({
+          error: 'O contrato precisa ter o nome e WhatsApp da contratante preenchidos antes de gerar o acesso.',
+        });
+      }
+
+      const [membersSnap, categoriesSnap] = await Promise.all([
+        getDocs(collection(db, 'membros')),
+        getDocs(collection(db, 'categorias')),
+      ]);
+
+      const existingMemberDoc = membersSnap.docs.find((d) => {
+        const m = d.data() as MemberRecord;
+        return (
+          (contract.memberId && d.id === contract.memberId) ||
+          normalizePhoneBR(m.whatsappNormalized || m.whatsapp || '') === whatsappNormalized
+        );
+      });
+
+      const now = Date.now();
+      if (existingMemberDoc) {
+        const existingMember = {
+          ...(existingMemberDoc.data() as MemberRecord),
+          id: existingMemberDoc.id,
+        };
+        const linkedContract: ContractRecord = stripUndefined({
+          ...contract,
+          memberId: existingMember.id,
+          updatedAt: now,
+        });
+        await setDoc(contractRef, linkedContract);
+        return res.json({
+          member: existingMember,
+          contract: linkedContract,
+          alreadyExisted: true,
+        });
+      }
+
+      const firstCategoryDoc = categoriesSnap.docs[0];
+      const defaultCategoryId = firstCategoryDoc?.id || 'geral';
+      const defaultCategoryName =
+        cleanString((firstCategoryDoc?.data() as Record<string, any> | undefined)?.title, 80) ||
+        'Geral';
+
+      const memberId = generateId('mem');
+      const brandId = generateId('brd');
+      const accessCode = generateAccessCode();
+      const brandName = cleanString(contract.clientTradeName, 120) || clientName;
+      const isAssociadoOnly = contract.planKey === 'somente_associado';
+
+      const member: MemberRecord = stripUndefined({
+        id: memberId,
+        name: clientName,
+        whatsapp: whatsappRaw,
+        whatsappNormalized,
+        email: cleanString(contract.clientEmail, 160) || undefined,
+        address: cleanString(contract.clientAddress, 240) || undefined,
+        accessCode,
+        status: 'ativo' as const,
+        subscriptionStatus: 'em_dia' as const,
+        brandId,
+        brandIds: [brandId],
+        brandName,
+        notes: `Criada via contrato (${contract.serviceName})`,
+        joinedAt: now,
+        updatedAt: now,
+      });
+
+      const brand: BrandProfile = {
+        id: brandId,
+        memberId,
+        brandName,
+        ownerName: clientName,
+        categoryId: defaultCategoryId,
+        categoryName: defaultCategoryName,
+        bio: '',
+        keywords: [],
+        servicesSummary: '',
+        city: 'Cabreúva - SP',
+        serviceMode: 'ambos',
+        whatsapp: whatsappRaw,
+        instagram: '',
+        website: '',
+        logo: '',
+        active: !isAssociadoOnly,
+        featured: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const linkedContract: ContractRecord = stripUndefined({
+        ...contract,
+        memberId,
+        updatedAt: now,
+      });
+
+      await Promise.all([
+        setDoc(doc(db, 'membros', memberId), member),
+        setDoc(doc(db, 'marcas', brandId), brand),
+        setDoc(contractRef, linkedContract),
+      ]);
+
+      return res.status(201).json({
+        member,
+        brand,
+        contract: linkedContract,
+        alreadyExisted: false,
+      });
+    } catch (err) {
+      console.error('[admin/contracts/:id/convert-to-member POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao cadastrar membra e gerar código de acesso.' });
     }
   });
 
@@ -4680,6 +5076,883 @@ export function createApiApp(): Express {
       } else {
         res.end();
       }
+    }
+  });
+
+  // ===========================================================================
+  // CATÁLOGO DE BENEFÍCIOS DO ASSOCIADO DAMAS (/beneficiosassociadosdamas)
+  // Stored under eventos_interesses with docId prefix "assoc_ben_"
+  // ===========================================================================
+  const ASSOC_BENEFIT_DOC_PREFIX = 'assoc_ben_';
+
+  const sortAssociadoBenefits = (list: AssociadoBenefitPartner[]) =>
+    [...list].sort(
+      (a, b) =>
+        (b.featured ? 1 : 0) - (a.featured ? 1 : 0) ||
+        (a.order ?? 0) - (b.order ?? 0) ||
+        (a.businessName || '').localeCompare(b.businessName || '', 'pt-BR', { sensitivity: 'base' })
+    );
+
+  const sanitizeServiceMode = (raw: unknown): ServiceMode => {
+    const val = String(raw || '').toLowerCase().trim();
+    if (val === 'presencial' || val === 'online') return val;
+    return 'ambos';
+  };
+
+  app.get('/api/public/associado-benefits', async (_req, res) => {
+    try {
+      const snap = await getDocs(collection(db, 'eventos_interesses'));
+      const benefits = sortAssociadoBenefits(
+        snap.docs
+          .filter((d) => d.id.startsWith(ASSOC_BENEFIT_DOC_PREFIX))
+          .map((d) => d.data() as AssociadoBenefitPartner)
+          .filter((b) => b && b.active !== false)
+      );
+      return res.json({ benefits });
+    } catch (err) {
+      console.error('[public/associado-benefits GET] error:', err);
+      return res.status(500).json({ error: 'Erro ao carregar catálogo de benefícios.' });
+    }
+  });
+
+  app.get('/api/admin/associado-benefits', requireAdmin, async (_req, res) => {
+    try {
+      const snap = await getDocs(collection(db, 'eventos_interesses'));
+      const benefits = sortAssociadoBenefits(
+        snap.docs
+          .filter((d) => d.id.startsWith(ASSOC_BENEFIT_DOC_PREFIX))
+          .map((d) => d.data() as AssociadoBenefitPartner)
+      );
+      return res.json({ benefits });
+    } catch (err) {
+      console.error('[admin/associado-benefits GET] error:', err);
+      return res.status(500).json({ error: 'Erro ao carregar parceiros do Associado Damas.' });
+    }
+  });
+
+  app.post('/api/admin/associado-benefits', requireAdmin, async (req, res) => {
+    try {
+      const body = (req.body || {}) as Record<string, any>;
+      const businessName = cleanString(body.businessName, 140);
+      const benefitHeadline = cleanString(body.benefitHeadline, 180);
+      if (!businessName || !benefitHeadline) {
+        return res.status(400).json({
+          error: 'Informe o nome da marca/profissional e o benefício exclusivo oferecido.',
+        });
+      }
+      const id = generateId('aben');
+      const now = Date.now();
+      const benefit: AssociadoBenefitPartner = stripUndefined({
+        id,
+        businessName,
+        professionalName: cleanString(body.professionalName, 120) || undefined,
+        category: cleanString(body.category, 80) || 'Serviços & Comércio',
+        benefitHeadline,
+        benefitDetails: cleanString(body.benefitDetails, 2500) || undefined,
+        howToUse: cleanString(body.howToUse, 500) || undefined,
+        city: cleanString(body.city, 80) || 'Cabreúva · SP',
+        serviceMode: sanitizeServiceMode(body.serviceMode),
+        whatsapp: cleanString(body.whatsapp, 30),
+        instagram: cleanString(body.instagram, 160) || undefined,
+        website: body.website ? sanitizeExternalUrl(cleanString(body.website, 300)) || undefined : undefined,
+        logo: cleanImageValue(body.logo, 180_000) || undefined,
+        active: body.active !== false,
+        featured: Boolean(body.featured),
+        order: Number.isFinite(Number(body.order)) ? Math.round(Number(body.order)) : 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      await setDoc(doc(db, 'eventos_interesses', `${ASSOC_BENEFIT_DOC_PREFIX}${id}`), benefit);
+      return res.status(201).json({ benefit });
+    } catch (err) {
+      console.error('[admin/associado-benefits POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao cadastrar parceiro de benefícios.' });
+    }
+  });
+
+  app.patch('/api/admin/associado-benefits/:id', requireAdmin, async (req, res) => {
+    try {
+      const rawId = cleanString(req.params.id, 100);
+      const docId = rawId.startsWith(ASSOC_BENEFIT_DOC_PREFIX)
+        ? rawId
+        : `${ASSOC_BENEFIT_DOC_PREFIX}${rawId}`;
+      const ref = doc(db, 'eventos_interesses', docId);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        return res.status(404).json({ error: 'Parceiro de benefícios não encontrado.' });
+      }
+      const existing = snap.data() as AssociadoBenefitPartner;
+      const body = (req.body || {}) as Record<string, any>;
+      const businessName =
+        body.businessName !== undefined
+          ? cleanString(body.businessName, 140)
+          : existing.businessName;
+      const benefitHeadline =
+        body.benefitHeadline !== undefined
+          ? cleanString(body.benefitHeadline, 180)
+          : existing.benefitHeadline;
+      if (!businessName || !benefitHeadline) {
+        return res.status(400).json({
+          error: 'Informe o nome da marca/profissional e o benefício exclusivo oferecido.',
+        });
+      }
+
+      const updated: AssociadoBenefitPartner = stripUndefined({
+        ...existing,
+        businessName,
+        professionalName:
+          body.professionalName !== undefined
+            ? cleanString(body.professionalName, 120) || undefined
+            : existing.professionalName,
+        category:
+          body.category !== undefined
+            ? cleanString(body.category, 80) || 'Serviços & Comércio'
+            : existing.category,
+        benefitHeadline,
+        benefitDetails:
+          body.benefitDetails !== undefined
+            ? cleanString(body.benefitDetails, 2500) || undefined
+            : existing.benefitDetails,
+        howToUse:
+          body.howToUse !== undefined
+            ? cleanString(body.howToUse, 500) || undefined
+            : existing.howToUse,
+        city:
+          body.city !== undefined
+            ? cleanString(body.city, 80) || 'Cabreúva · SP'
+            : existing.city,
+        serviceMode:
+          body.serviceMode !== undefined
+            ? sanitizeServiceMode(body.serviceMode)
+            : existing.serviceMode || 'ambos',
+        whatsapp:
+          body.whatsapp !== undefined ? cleanString(body.whatsapp, 30) : existing.whatsapp,
+        instagram:
+          body.instagram !== undefined
+            ? cleanString(body.instagram, 160) || undefined
+            : existing.instagram,
+        website:
+          body.website !== undefined
+            ? sanitizeExternalUrl(cleanString(body.website, 300)) || undefined
+            : existing.website,
+        logo:
+          body.logo !== undefined
+            ? cleanImageValue(body.logo, 180_000) || undefined
+            : existing.logo,
+        active: typeof body.active === 'boolean' ? body.active : existing.active,
+        featured: typeof body.featured === 'boolean' ? body.featured : Boolean(existing.featured),
+        order:
+          body.order !== undefined && Number.isFinite(Number(body.order))
+            ? Math.round(Number(body.order))
+            : existing.order ?? 0,
+        updatedAt: Date.now(),
+      });
+
+      await setDoc(ref, updated);
+      return res.json({ benefit: updated });
+    } catch (err) {
+      console.error('[admin/associado-benefits/:id PATCH] error:', err);
+      return res.status(500).json({ error: 'Erro ao atualizar parceiro de benefícios.' });
+    }
+  });
+
+  app.delete('/api/admin/associado-benefits/:id', requireAdmin, async (req, res) => {
+    try {
+      const rawId = cleanString(req.params.id, 100);
+      const docId = rawId.startsWith(ASSOC_BENEFIT_DOC_PREFIX)
+        ? rawId
+        : `${ASSOC_BENEFIT_DOC_PREFIX}${rawId}`;
+      await deleteDoc(doc(db, 'eventos_interesses', docId));
+      return res.json({ ok: true });
+    } catch (err) {
+      console.error('[admin/associado-benefits/:id DELETE] error:', err);
+      return res.status(500).json({ error: 'Erro ao excluir parceiro de benefícios.' });
+    }
+  });
+
+  // =========================================================================
+  // ETAPA 2: 6 PATROCINADORES VITRINE, AVALIAÇÃO 5 ESTRELAS & SELO EXCELÊNCIA
+  // =========================================================================
+  const VITRINE_SPONSORS_DOC_ID = 'vit_sponsors_cfg';
+  const EXCELLENCE_CONFIG_DOC_ID = 'exc_seal_cfg';
+  const EXCELLENCE_PROGRESS_PREFIX = 'exc_prog_';
+  const BRAND_RATING_PREFIX = 'br_rate_';
+
+  const extractYoutubeVideoId = (input: string): string => {
+    const raw = String(input || '').trim();
+    if (!raw) return '';
+    if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
+    try {
+      const withProto = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+      const u = new URL(withProto);
+      const host = u.hostname.toLowerCase().replace(/^www\./, '');
+      if (host === 'youtu.be') {
+        const seg = u.pathname.split('/').filter(Boolean)[0] || '';
+        return /^[A-Za-z0-9_-]{11}$/.test(seg) ? seg : '';
+      }
+      if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com') {
+        const vParam = u.searchParams.get('v') || '';
+        if (/^[A-Za-z0-9_-]{11}$/.test(vParam)) return vParam;
+        const parts = u.pathname.split('/').filter(Boolean);
+        if ((parts[0] === 'embed' || parts[0] === 'shorts' || parts[0] === 'live') && parts[1]) {
+          return /^[A-Za-z0-9_-]{11}$/.test(parts[1]) ? parts[1] : '';
+        }
+      }
+    } catch {
+      return '';
+    }
+    return '';
+  };
+
+  const getTodayYmdBRT = (): number => {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date());
+    const y = Number(parts.find((p) => p.type === 'year')?.value || '2026');
+    const m = Number(parts.find((p) => p.type === 'month')?.value || '1');
+    const d = Number(parts.find((p) => p.type === 'day')?.value || '1');
+    return y * 10000 + m * 100 + d;
+  };
+
+  const parseBrDateToYmd = (dateBr?: string): number | null => {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(dateBr || '').trim());
+    if (!m) return null;
+    return Number(m[3]) * 10000 + Number(m[2]) * 100 + Number(m[1]);
+  };
+
+  const isWithinScheduleBRT = (startDateBr?: string, endDateBr?: string): boolean => {
+    const today = getTodayYmdBRT();
+    const start = parseBrDateToYmd(startDateBr);
+    const end = parseBrDateToYmd(endDateBr);
+    if (start !== null && today < start) return false;
+    if (end !== null && today > end) return false;
+    return true;
+  };
+
+  const buildDefaultVitrineSponsors = () =>
+    Array.from({ length: 6 }, (_, idx) => ({
+      id: `vit_spon_${idx + 1}`,
+      slotNumber: idx + 1,
+      name: '',
+      image: '',
+      url: '',
+      startDateBr: '',
+      endDateBr: '',
+      active: true,
+    }));
+
+  const DEFAULT_EXCELLENCE_SEAL_IMAGE_URL =
+    'https://raw.githubusercontent.com/easybyzcreator/imagens/81cd884949d52a7d15b395477521c1dcd622a895/selo%20damas%20de%20excelencia.png';
+
+  const buildDefaultExcellenceConfig = () => ({
+    enabled: true,
+    sealName: 'Selo Damas de Excelência',
+    sealImage: DEFAULT_EXCELLENCE_SEAL_IMAGE_URL,
+    introText:
+      'Assista às aulas oficiais completas e responda ao questionário de qualidade no atendimento para conquistar o Selo Damas de Excelência no card da sua marca na Vitrine Pública.',
+    passingScore: 85,
+    lessons: [] as Array<{
+      id: string;
+      title: string;
+      description?: string;
+      youtubeUrl: string;
+      youtubeVideoId: string;
+      order: number;
+      active: boolean;
+    }>,
+    questions: [] as Array<{
+      id: string;
+      question: string;
+      options: string[];
+      correctIndex: number;
+    }>,
+    updatedAt: Date.now(),
+  });
+
+  const loadExcellenceConfigDoc = async () => {
+    const snap = await getDoc(doc(db, 'eventos_interesses', EXCELLENCE_CONFIG_DOC_ID));
+    const defaults = buildDefaultExcellenceConfig();
+    if (!snap.exists()) return defaults;
+    const raw = snap.data() as Record<string, any>;
+    return {
+      enabled: raw.enabled !== false,
+      sealName: cleanString(raw.sealName, 80) || defaults.sealName,
+      sealImage: cleanImageValue(raw.sealImage, 160_000) || DEFAULT_EXCELLENCE_SEAL_IMAGE_URL,
+      introText: cleanString(raw.introText, 600) || defaults.introText,
+      passingScore:
+        Number.isFinite(Number(raw.passingScore))
+          ? Math.min(100, Math.max(50, Math.round(Number(raw.passingScore))))
+          : 85,
+      lessons: Array.isArray(raw.lessons) ? raw.lessons : [],
+      questions: Array.isArray(raw.questions) ? raw.questions : [],
+      updatedAt: Number(raw.updatedAt) || Date.now(),
+    };
+  };
+
+  const syncExcellenceSealOnMemberBrands = async (
+    memberId: string,
+    earned: boolean,
+    earnedAt?: number
+  ) => {
+    const brandsSnap = await getDocs(collection(db, 'marcas'));
+    const updates: Promise<void>[] = [];
+    for (const d of brandsSnap.docs) {
+      const b = d.data() as Record<string, any>;
+      if (String(b.memberId || '') === memberId) {
+        updates.push(
+          setDoc(
+            doc(db, 'marcas', d.id),
+            stripUndefined({
+              ...b,
+              excellenceSeal: earned,
+              excellenceSealEarnedAt: earned ? earnedAt || Date.now() : undefined,
+              updatedAt: Date.now(),
+            })
+          )
+        );
+      }
+    }
+    await Promise.all(updates);
+  };
+
+  // Public Vitrine extras (6 scheduled sponsors + Excellence Seal artwork)
+  app.get('/api/public/vitrine-extras', async (_req, res) => {
+    try {
+      const [sponSnap, excCfg] = await Promise.all([
+        getDoc(doc(db, 'eventos_interesses', VITRINE_SPONSORS_DOC_ID)),
+        loadExcellenceConfigDoc(),
+      ]);
+
+      const rawSponsors = sponSnap.exists() ? (sponSnap.data() as Record<string, any>) : null;
+      const allSlots =
+        rawSponsors && Array.isArray(rawSponsors.sponsors)
+          ? rawSponsors.sponsors
+          : buildDefaultVitrineSponsors();
+      const showEmptySlots = rawSponsors ? rawSponsors.showEmptySlots !== false : true;
+
+      const publicSlots = allSlots.slice(0, 6).map((slot: any, idx: number) => {
+        const image = cleanImageValue(slot?.image, 140_000);
+        const url = sanitizeExternalUrl(cleanString(slot?.url, 400));
+        const active = slot?.active !== false;
+        const inDate = isWithinScheduleBRT(slot?.startDateBr, slot?.endDateBr);
+        const live = Boolean(active && image && inDate);
+        return {
+          id: cleanString(slot?.id, 40) || `vit_spon_${idx + 1}`,
+          slotNumber: idx + 1,
+          name: live ? cleanString(slot?.name, 80) : '',
+          image: live ? image : '',
+          url: live ? url : '',
+          active: live,
+        };
+      });
+
+      return res.json({
+        sponsors: publicSlots,
+        showEmptySlots,
+        sealImage: excCfg.sealImage || '',
+        sealName: excCfg.sealName || 'Selo Damas de Excelência',
+      });
+    } catch (err) {
+      console.error('[public/vitrine-extras GET] error:', err);
+      return res.status(500).json({ error: 'Erro ao carregar destaques da Vitrine.' });
+    }
+  });
+
+  // Public 5-Star Rating per Brand (rate-limited + deduplicated per visitorKey)
+  app.post('/api/public/brands/:brandId/rate', async (req, res) => {
+    try {
+      const ip = getClientIp(req);
+      if (!checkRateLimit(`brand_rate:${ip}`, 30, 10 * 60 * 1000)) {
+        return res
+          .status(429)
+          .json({ error: 'Muitas avaliações seguidas. Aguarde alguns instantes e tente novamente.' });
+      }
+
+      const brandId = cleanString(req.params.brandId, 100);
+      if (!brandId) {
+        return res.status(400).json({ error: 'Marca inválida.' });
+      }
+
+      const rawRating = Number(req.body?.rating);
+      if (!Number.isInteger(rawRating) || rawRating < 1 || rawRating > 5) {
+        return res.status(400).json({ error: 'Escolha uma nota de 1 a 5 estrelas.' });
+      }
+
+      const rawVisitor = cleanString(req.body?.visitorKey, 80);
+      const voterHash = crypto
+        .createHash('sha256')
+        .update(`${rawVisitor || ip}::${brandId}`)
+        .digest('hex')
+        .slice(0, 20);
+
+      const brandRef = doc(db, 'marcas', brandId);
+      const brandSnap = await getDoc(brandRef);
+      if (!brandSnap.exists()) {
+        return res.status(404).json({ error: 'Marca não encontrada.' });
+      }
+
+      const ratingDocRef = doc(db, 'eventos_interesses', `${BRAND_RATING_PREFIX}${brandId}`);
+      const ratingSnap = await getDoc(ratingDocRef);
+      const existingData = ratingSnap.exists()
+        ? (ratingSnap.data() as Record<string, any>)
+        : { votes: {} };
+
+      const votesMap: Record<string, number> =
+        existingData.votes && typeof existingData.votes === 'object'
+          ? { ...(existingData.votes as Record<string, number>) }
+          : {};
+
+      // Enforce strictly 1 rating per device per brand (no duplicate votes or re-voting)
+      if (votesMap[voterHash] !== undefined) {
+        const existingValues = Object.values(votesMap).filter(
+          (v) => typeof v === 'number' && v >= 1 && v <= 5
+        );
+        const existingCount = existingValues.length;
+        const existingAvg =
+          existingCount > 0
+            ? Math.round((existingValues.reduce((acc, v) => acc + v, 0) / existingCount) * 10) / 10
+            : 0;
+        return res.status(409).json({
+          error: 'Este dispositivo já avaliou esta marca.',
+          alreadyRated: true,
+          ratingAvg: existingAvg,
+          ratingCount: existingCount,
+          userRating: votesMap[voterHash],
+        });
+      }
+
+      votesMap[voterHash] = rawRating;
+
+      const values = Object.values(votesMap).filter(
+        (v) => typeof v === 'number' && v >= 1 && v <= 5
+      );
+      const ratingCount = values.length;
+      const ratingAvg =
+        ratingCount > 0
+          ? Math.round((values.reduce((acc, v) => acc + v, 0) / ratingCount) * 10) / 10
+          : 0;
+
+      await setDoc(ratingDocRef, {
+        kind: 'brand_ratings',
+        brandId,
+        votes: votesMap,
+        ratingAvg,
+        ratingCount,
+        updatedAt: Date.now(),
+      });
+
+      const currentBrand = brandSnap.data() as Record<string, any>;
+      await setDoc(
+        brandRef,
+        stripUndefined({
+          ...currentBrand,
+          ratingAvg,
+          ratingCount,
+          updatedAt: Date.now(),
+        })
+      );
+
+      return res.json({ ratingAvg, ratingCount, userRating: rawRating });
+    } catch (err) {
+      console.error('[public/brands/:brandId/rate POST] error:', err);
+      return res.status(500).json({ error: 'Não foi possível registrar sua avaliação agora.' });
+    }
+  });
+
+  // Member Club: Get Selo Damas de Excelência course & progress (answer key NEVER sent)
+  app.get('/api/club/excellence', requireMember, async (req: AuthedRequest, res) => {
+    try {
+      const memberId = req.memberDoc!.id;
+      const [cfg, progSnap] = await Promise.all([
+        loadExcellenceConfigDoc(),
+        getDoc(doc(db, 'eventos_interesses', `${EXCELLENCE_PROGRESS_PREFIX}${memberId}`)),
+      ]);
+
+      const activeLessons = cfg.lessons
+        .filter((l: any) => l?.active !== false && extractYoutubeVideoId(l?.youtubeVideoId || l?.youtubeUrl))
+        .sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0));
+
+      // Strip correctIndex before returning questions to members!
+      const safeQuestions = cfg.questions.map((q: any) => ({
+        id: cleanString(q?.id, 60),
+        question: cleanString(q?.question, 400),
+        options: Array.isArray(q?.options) ? q.options.map((o: any) => cleanString(o, 220)) : [],
+      }));
+
+      const progRaw = progSnap.exists() ? (progSnap.data() as Record<string, any>) : null;
+      const progress = {
+        memberId,
+        watchedLessonIds: Array.isArray(progRaw?.watchedLessonIds) ? progRaw.watchedLessonIds : [],
+        sealEarned: Boolean(progRaw?.sealEarned),
+        sealEarnedAt: progRaw?.sealEarnedAt ? Number(progRaw.sealEarnedAt) : undefined,
+        lastScore: progRaw?.lastScore !== undefined ? Number(progRaw.lastScore) : undefined,
+        attempts: Number(progRaw?.attempts) || 0,
+        manualGrant: Boolean(progRaw?.manualGrant),
+        updatedAt: Number(progRaw?.updatedAt) || Date.now(),
+      };
+
+      return res.json({
+        config: {
+          enabled: cfg.enabled,
+          sealName: cfg.sealName,
+          sealImage: cfg.sealImage,
+          introText: cfg.introText,
+          passingScore: cfg.passingScore,
+          lessons: activeLessons,
+          questions: safeQuestions,
+        },
+        progress,
+      });
+    } catch (err) {
+      console.error('[club/excellence GET] error:', err);
+      return res.status(500).json({ error: 'Erro ao carregar o Selo Damas de Excelência.' });
+    }
+  });
+
+  // Member Club: Mark lesson as watched after verified full playback
+  app.post('/api/club/excellence/watch', requireMember, async (req: AuthedRequest, res) => {
+    try {
+      const memberId = req.memberDoc!.id;
+      const lessonId = cleanString(req.body?.lessonId, 80);
+      const watchedSeconds = Number(req.body?.watchedSeconds);
+      const durationSeconds = Number(req.body?.durationSeconds);
+
+      if (!lessonId) {
+        return res.status(400).json({ error: 'Aula inválida.' });
+      }
+      if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+        return res.status(400).json({ error: 'Duração da aula não identificada.' });
+      }
+      if (!Number.isFinite(watchedSeconds) || watchedSeconds < durationSeconds * 0.85) {
+        return res.status(400).json({
+          error: 'Assista ao vídeo completo (sem pular) para liberar a conclusão desta aula.',
+        });
+      }
+
+      const cfg = await loadExcellenceConfigDoc();
+      const validLesson = cfg.lessons.find((l: any) => l?.id === lessonId && l?.active !== false);
+      if (!validLesson) {
+        return res.status(404).json({ error: 'Aula não encontrada.' });
+      }
+
+      const progRef = doc(db, 'eventos_interesses', `${EXCELLENCE_PROGRESS_PREFIX}${memberId}`);
+      const progSnap = await getDoc(progRef);
+      const current = progSnap.exists() ? (progSnap.data() as Record<string, any>) : {};
+      const watchedSet = new Set<string>(
+        Array.isArray(current.watchedLessonIds) ? current.watchedLessonIds : []
+      );
+      watchedSet.add(lessonId);
+
+      const updatedProgress = stripUndefined({
+        kind: 'excellence_progress',
+        memberId,
+        watchedLessonIds: Array.from(watchedSet),
+        sealEarned: Boolean(current.sealEarned),
+        sealEarnedAt: current.sealEarnedAt ? Number(current.sealEarnedAt) : undefined,
+        lastScore: current.lastScore !== undefined ? Number(current.lastScore) : undefined,
+        attempts: Number(current.attempts) || 0,
+        manualGrant: Boolean(current.manualGrant),
+        updatedAt: Date.now(),
+      });
+
+      // If there are NO quiz questions configured, completing all active lessons can grant the seal directly
+      const activeLessonIds = cfg.lessons
+        .filter((l: any) => l?.active !== false)
+        .map((l: any) => l.id);
+      const allWatched =
+        activeLessonIds.length > 0 && activeLessonIds.every((id: string) => watchedSet.has(id));
+      if (allWatched && cfg.questions.length === 0 && !updatedProgress.sealEarned) {
+        updatedProgress.sealEarned = true;
+        updatedProgress.sealEarnedAt = Date.now();
+        await syncExcellenceSealOnMemberBrands(memberId, true, updatedProgress.sealEarnedAt);
+      }
+
+      await setDoc(progRef, updatedProgress);
+      return res.json({ progress: updatedProgress });
+    } catch (err) {
+      console.error('[club/excellence/watch POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao registrar conclusão da aula.' });
+    }
+  });
+
+  // Member Club: Submit quiz answers (graded strictly server-side)
+  app.post('/api/club/excellence/quiz', requireMember, async (req: AuthedRequest, res) => {
+    try {
+      const memberId = req.memberDoc!.id;
+      const submittedAnswers =
+        req.body?.answers && typeof req.body.answers === 'object'
+          ? (req.body.answers as Record<string, unknown>)
+          : {};
+
+      const cfg = await loadExcellenceConfigDoc();
+      if (cfg.questions.length === 0) {
+        return res.status(400).json({ error: 'Nenhuma pergunta cadastrada no questionário ainda.' });
+      }
+
+      const progRef = doc(db, 'eventos_interesses', `${EXCELLENCE_PROGRESS_PREFIX}${memberId}`);
+      const progSnap = await getDoc(progRef);
+      const current = progSnap.exists() ? (progSnap.data() as Record<string, any>) : {};
+      const watchedSet = new Set<string>(
+        Array.isArray(current.watchedLessonIds) ? current.watchedLessonIds : []
+      );
+
+      const activeLessonIds = cfg.lessons
+        .filter((l: any) => l?.active !== false)
+        .map((l: any) => l.id);
+      const missingLessons = activeLessonIds.filter((id: string) => !watchedSet.has(id));
+      if (missingLessons.length > 0) {
+        return res.status(400).json({
+          error: `Você ainda precisa assistir ${missingLessons.length} aula(s) completa(s) antes de enviar o questionário.`,
+        });
+      }
+
+      let correctCount = 0;
+      for (const q of cfg.questions) {
+        const chosen = Number(submittedAnswers[q.id]);
+        if (Number.isInteger(chosen) && chosen === Number(q.correctIndex)) {
+          correctCount++;
+        }
+      }
+
+      const totalQuestions = cfg.questions.length;
+      const score = Math.round((correctCount / totalQuestions) * 100);
+      const passed = score >= cfg.passingScore;
+      const now = Date.now();
+      const sealEarned = Boolean(current.sealEarned || passed);
+      const sealEarnedAt = current.sealEarnedAt
+        ? Number(current.sealEarnedAt)
+        : passed
+          ? now
+          : undefined;
+
+      const updatedProgress = stripUndefined({
+        kind: 'excellence_progress',
+        memberId,
+        watchedLessonIds: Array.from(watchedSet),
+        sealEarned,
+        sealEarnedAt,
+        lastScore: score,
+        attempts: (Number(current.attempts) || 0) + 1,
+        manualGrant: Boolean(current.manualGrant),
+        updatedAt: now,
+      });
+
+      await setDoc(progRef, updatedProgress);
+
+      if (passed) {
+        await syncExcellenceSealOnMemberBrands(memberId, true, sealEarnedAt);
+      }
+
+      return res.json({
+        passed,
+        score,
+        correctCount,
+        totalQuestions,
+        passingScore: cfg.passingScore,
+        progress: updatedProgress,
+      });
+    } catch (err) {
+      console.error('[club/excellence/quiz POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao corrigir questionário.' });
+    }
+  });
+
+  // Admin: Get & Save 6 Vitrine Sponsors
+  app.get('/api/admin/vitrine-sponsors', requireAdmin, async (_req, res) => {
+    try {
+      const snap = await getDoc(doc(db, 'eventos_interesses', VITRINE_SPONSORS_DOC_ID));
+      if (!snap.exists()) {
+        return res.json({ sponsors: buildDefaultVitrineSponsors(), showEmptySlots: true });
+      }
+      const data = snap.data() as Record<string, any>;
+      const list = Array.isArray(data.sponsors) ? data.sponsors : buildDefaultVitrineSponsors();
+      const normalized = Array.from({ length: 6 }, (_, idx) => {
+        const s = list[idx] || {};
+        return {
+          id: cleanString(s.id, 40) || `vit_spon_${idx + 1}`,
+          slotNumber: idx + 1,
+          name: cleanString(s.name, 80),
+          image: cleanImageValue(s.image, 140_000),
+          url: sanitizeExternalUrl(cleanString(s.url, 400)),
+          startDateBr: cleanString(s.startDateBr, 20),
+          endDateBr: cleanString(s.endDateBr, 20),
+          active: s.active !== false,
+          updatedAt: Number(s.updatedAt) || undefined,
+        };
+      });
+      return res.json({
+        sponsors: normalized,
+        showEmptySlots: data.showEmptySlots !== false,
+      });
+    } catch (err) {
+      console.error('[admin/vitrine-sponsors GET] error:', err);
+      return res.status(500).json({ error: 'Erro ao carregar patrocinadores da Vitrine.' });
+    }
+  });
+
+  app.put('/api/admin/vitrine-sponsors', requireAdmin, async (req, res) => {
+    try {
+      const rawList = Array.isArray(req.body?.sponsors) ? req.body.sponsors : [];
+      const showEmptySlots = req.body?.showEmptySlots !== false;
+      const now = Date.now();
+      const sponsors = Array.from({ length: 6 }, (_, idx) => {
+        const s = rawList[idx] || {};
+        return stripUndefined({
+          id: cleanString(s.id, 40) || `vit_spon_${idx + 1}`,
+          slotNumber: idx + 1,
+          name: cleanString(s.name, 80),
+          image: cleanImageValue(s.image, 140_000),
+          url: sanitizeExternalUrl(cleanString(s.url, 400)),
+          startDateBr: cleanString(s.startDateBr, 20),
+          endDateBr: cleanString(s.endDateBr, 20),
+          active: s.active !== false,
+          updatedAt: now,
+        });
+      });
+
+      const payload = {
+        kind: 'vitrine_sponsors',
+        sponsors,
+        showEmptySlots,
+        updatedAt: now,
+      };
+      const byteSize = Buffer.byteLength(JSON.stringify(payload), 'utf8');
+      if (byteSize > 950_000) {
+        return res.status(400).json({
+          error: 'As imagens dos patrocinadores ficaram muito grandes. Envie imagens mais leves.',
+        });
+      }
+
+      await setDoc(doc(db, 'eventos_interesses', VITRINE_SPONSORS_DOC_ID), payload);
+      return res.json({ sponsors, showEmptySlots });
+    } catch (err) {
+      console.error('[admin/vitrine-sponsors PUT] error:', err);
+      return res.status(500).json({ error: 'Erro ao salvar patrocinadores da Vitrine.' });
+    }
+  });
+
+  // Admin: Get & Save Selo Damas de Excelência config (lessons, quiz, seal artwork) + member statuses
+  app.get('/api/admin/excellence', requireAdmin, async (_req, res) => {
+    try {
+      const [cfg, allSnap] = await Promise.all([
+        loadExcellenceConfigDoc(),
+        getDocs(collection(db, 'eventos_interesses')),
+      ]);
+      const memberProgresses = allSnap.docs
+        .filter((d) => d.id.startsWith(EXCELLENCE_PROGRESS_PREFIX))
+        .map((d) => d.data());
+      return res.json({ config: cfg, memberProgresses });
+    } catch (err) {
+      console.error('[admin/excellence GET] error:', err);
+      return res.status(500).json({ error: 'Erro ao carregar configurações do Selo de Excelência.' });
+    }
+  });
+
+  app.put('/api/admin/excellence', requireAdmin, async (req, res) => {
+    try {
+      const body = (req.body || {}) as Record<string, any>;
+      const rawLessons = Array.isArray(body.lessons) ? body.lessons : [];
+      const lessons = rawLessons
+        .slice(0, 30)
+        .map((l: any, idx: number) => {
+          const youtubeUrl = cleanString(l?.youtubeUrl, 300);
+          const youtubeVideoId = extractYoutubeVideoId(youtubeUrl || cleanString(l?.youtubeVideoId, 40));
+          return stripUndefined({
+            id: cleanString(l?.id, 60) || generateId('aula'),
+            title: cleanString(l?.title, 140),
+            description: cleanString(l?.description, 400) || undefined,
+            youtubeUrl: youtubeVideoId
+              ? `https://www.youtube.com/watch?v=${youtubeVideoId}`
+              : youtubeUrl,
+            youtubeVideoId,
+            order: idx,
+            active: l?.active !== false,
+          });
+        })
+        .filter((l: any) => l.title && l.youtubeVideoId);
+
+      const rawQuestions = Array.isArray(body.questions) ? body.questions : [];
+      const questions = rawQuestions
+        .slice(0, 40)
+        .map((q: any) => {
+          const options = Array.isArray(q?.options)
+            ? q.options.map((o: any) => cleanString(o, 220)).filter(Boolean).slice(0, 5)
+            : [];
+          const rawCorrect = Number(q?.correctIndex);
+          const correctIndex =
+            Number.isInteger(rawCorrect) && rawCorrect >= 0 && rawCorrect < options.length
+              ? rawCorrect
+              : 0;
+          return {
+            id: cleanString(q?.id, 60) || generateId('perg'),
+            question: cleanString(q?.question, 400),
+            options,
+            correctIndex,
+          };
+        })
+        .filter((q: any) => q.question && q.options.length >= 2);
+
+      const passingScore = Number.isFinite(Number(body.passingScore))
+        ? Math.min(100, Math.max(50, Math.round(Number(body.passingScore))))
+        : 85;
+
+      const config = stripUndefined({
+        kind: 'excellence_config',
+        enabled: body.enabled !== false,
+        sealName: cleanString(body.sealName, 80) || 'Selo Damas de Excelência',
+        sealImage: cleanImageValue(body.sealImage, 160_000),
+        introText: cleanString(body.introText, 600),
+        passingScore,
+        lessons,
+        questions,
+        updatedAt: Date.now(),
+      });
+
+      await setDoc(doc(db, 'eventos_interesses', EXCELLENCE_CONFIG_DOC_ID), config);
+      return res.json({ config });
+    } catch (err) {
+      console.error('[admin/excellence PUT] error:', err);
+      return res.status(500).json({ error: 'Erro ao salvar configurações do Selo de Excelência.' });
+    }
+  });
+
+  // Admin: Manually grant or revoke Selo Damas de Excelência for a member
+  app.post('/api/admin/excellence/members/:memberId/seal', requireAdmin, async (req, res) => {
+    try {
+      const memberId = cleanString(req.params.memberId, 100);
+      const granted = Boolean(req.body?.granted);
+      if (!memberId) {
+        return res.status(400).json({ error: 'Membra inválida.' });
+      }
+
+      const progRef = doc(db, 'eventos_interesses', `${EXCELLENCE_PROGRESS_PREFIX}${memberId}`);
+      const progSnap = await getDoc(progRef);
+      const current = progSnap.exists() ? (progSnap.data() as Record<string, any>) : {};
+      const now = Date.now();
+
+      const updated = stripUndefined({
+        kind: 'excellence_progress',
+        memberId,
+        watchedLessonIds: Array.isArray(current.watchedLessonIds) ? current.watchedLessonIds : [],
+        sealEarned: granted,
+        sealEarnedAt: granted ? Number(current.sealEarnedAt) || now : undefined,
+        lastScore: current.lastScore !== undefined ? Number(current.lastScore) : undefined,
+        attempts: Number(current.attempts) || 0,
+        manualGrant: granted,
+        updatedAt: now,
+      });
+
+      await setDoc(progRef, updated);
+      await syncExcellenceSealOnMemberBrands(memberId, granted, updated.sealEarnedAt);
+
+      return res.json({ progress: updated });
+    } catch (err) {
+      console.error('[admin/excellence/members/:memberId/seal POST] error:', err);
+      return res.status(500).json({ error: 'Erro ao atualizar selo da membra.' });
     }
   });
 

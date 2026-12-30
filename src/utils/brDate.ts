@@ -240,6 +240,21 @@ export function formatInstagramHandle(raw?: string): string {
 }
 
 /**
+ * Normalizes TikTok input (@handle or URL) to a safe https://www.tiktok.com/@... URL.
+ */
+export function buildTiktokUrl(raw?: string): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed) || /tiktok\.com/i.test(trimmed)) {
+    return sanitizeExternalUrl(trimmed);
+  }
+  const handle = trimmed.replace(/^@+/, '').replace(/[^a-zA-Z0-9._]/g, '');
+  if (!handle) return '';
+  return `https://www.tiktok.com/@${handle}`;
+}
+
+/**
  * Normalizes text for accent-insensitive Brazilian Portuguese search.
  */
 export function normalizeSearchText(text: string): string {

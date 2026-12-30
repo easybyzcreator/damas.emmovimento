@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
@@ -9,9 +9,11 @@ import {
   Check,
   CheckCheck,
   Crown,
+  FileCheck2,
   Globe,
   Handshake,
   Instagram,
+  Loader2,
   MapPin,
   Megaphone,
   MessageCircle,
@@ -19,19 +21,25 @@ import {
   Sparkles,
   Store,
   Users,
+  Youtube,
 } from 'lucide-react';
+import { toast } from 'sonner';
 import { AppRoute, CommunitySettings, SalesPlanLinks } from '../types';
-import { buildInstagramUrl, buildWhatsAppUrl, sanitizeExternalUrl } from '../utils/brDate';
+import { api, ApiError } from '../services/apiClient';
+import { buildInstagramUrl, buildTiktokUrl, buildWhatsAppUrl, sanitizeExternalUrl } from '../utils/brDate';
 import { DEFAULT_FOUNDER_CONTENT } from '../utils/siteDefaults';
 import { WhatsAppIcon } from './WhatsAppIcon';
+import { TikTokIcon } from './TikTokIcon';
 
 interface SalesPageProps {
   settings: CommunitySettings;
   onNavigate: (route: AppRoute) => void;
+  onOpenContract?: (slug: string) => void;
 }
 
 interface ParticipationPlan {
   key: keyof SalesPlanLinks;
+  contractPlanKey: 'comunidade_associado' | 'somente_associado';
   name: string;
   eyebrow: string;
   price: string;
@@ -60,55 +68,40 @@ interface AdPlan {
 
 const PARTICIPATION_PLANS: ParticipationPlan[] = [
   {
-    key: 'comunidade',
-    name: 'Comunidade',
-    eyebrow: 'Para empreendedoras',
-    price: '43,80',
-    period: '/mês',
-    billingNote: 'Contrato anual · cobrança recorrente e renovação automática',
-    description:
-      'Presença contínua da sua marca no ecossistema Damas em movimento com networking ativo e visibilidade real.',
-    ctaLabel: 'Quero entrar na Comunidade',
-    benefits: [
-      'Perfil oficial da sua marca na Vitrine Pública',
-      'Participação ativa no grupo e rede de indicações qualificadas',
-      'Acesso à agenda de encontros presenciais e cafés de negócios',
-      'Divulgação estruturada dentro do movimento',
-    ],
-  },
-  {
     key: 'comunidadeAssociado',
-    name: 'Comunidade + Associado',
+    contractPlanKey: 'comunidade_associado',
+    name: 'Comunidade + Benefícios de Associado',
     eyebrow: 'Mais completo',
     price: '58,80',
     period: '/mês',
     billingNote: 'Contrato anual · cobrança recorrente e renovação automática',
     description:
-      'A experiência completa: toda a força da Comunidade somada aos benefícios e parcerias do Projeto Associado Damas.',
+      'A experiência completa: sua marca na Comunidade e Vitrine Pública somada a todos os descontos e parcerias do Associado Damas.',
     featured: true,
     ctaLabel: 'Quero Comunidade + Associado',
     benefits: [
-      'Todos os benefícios do plano Comunidade inclusos',
-      'Acesso integral à rede de benefícios e descontos do Associado Damas',
+      'Perfil oficial da sua marca na Vitrine Pública e acesso ao Clube das Membras',
+      'Participação ativa no grupo, cafés de negócios e rede de indicações qualificadas',
+      'Acesso integral ao catálogo de benefícios e descontos do Associado Damas',
       'Oportunidades ampliadas de parcerias e conexões estratégicas',
-      'Melhor custo-benefício para viver o ecossistema por completo',
     ],
   },
   {
     key: 'somenteAssociado',
-    name: 'Somente Associado',
+    contractPlanKey: 'somente_associado',
+    name: 'Associado',
     eyebrow: 'Rede de benefícios',
     price: '36,90',
     period: '/mês',
     billingNote: 'Assinatura recorrente · acesso aos benefícios da rede',
     description:
-      'Ideal para quem deseja aproveitar os benefícios, descontos e vantagens exclusivas do Projeto Associado Damas.',
+      'Ideal para quem deseja aproveitar os benefícios, descontos e condições diferenciadas com profissionais e marcas parceiras.',
     ctaLabel: 'Quero ser Associado',
     benefits: [
-      'Descontos e condições diferenciadas em marcas parceiras',
-      'Acesso às novidades e ações especiais da rede Associado Damas',
-      'Apoio direto ao empreendedorismo feminino local',
-      'Ativação rápida e prática',
+      'Acesso ao catálogo exclusivo de benefícios e descontos em parceiros Damas',
+      'Atendimento e valores diferenciados em produtos e serviços da rede',
+      'Acesso às novidades e ações especiais do Projeto Associado Damas',
+      'Ativação rápida e prática com assinatura digital',
     ],
   },
 ];
@@ -189,7 +182,8 @@ const AD_PLANS: AdPlan[] = [
   },
 ];
 
-export const SalesPage: React.FC<SalesPageProps> = ({ settings, onNavigate }) => {
+export const SalesPage: React.FC<SalesPageProps> = ({ settings, onNavigate, onOpenContract }) => {
+  const [startingPlanKey, setStartingPlanKey] = useState<string | null>(null);
   const brandName = settings.brandName || 'Damas em movimento';
   const brandLogo = settings.logo || '/icon-512.png';
   const cityLabel = (settings.siteFooterCity || 'Cabreúva · SP').trim();
@@ -207,6 +201,8 @@ export const SalesPage: React.FC<SalesPageProps> = ({ settings, onNavigate }) =>
   const instagramUrl = buildInstagramUrl(
     settings.instagramUrl || 'https://instagram.com/damas.emmovimento'
   );
+  const tiktokUrl = buildTiktokUrl(settings.siteFooterTiktokUrl || '');
+  const youtubeUrl = sanitizeExternalUrl(settings.siteFooterYoutubeUrl || '');
   const adminWhatsappRaw = (
     settings.joinQuestionnaireWhatsapp ||
     settings.adminWhatsapp ||
@@ -251,6 +247,29 @@ export const SalesPage: React.FC<SalesPageProps> = ({ settings, onNavigate }) =>
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleStartPlanContract = async (plan: ParticipationPlan) => {
+    if (startingPlanKey) return;
+    setStartingPlanKey(plan.contractPlanKey);
+    try {
+      const res = await api.publicStartContractFromSales(plan.contractPlanKey);
+      if (res.slug) {
+        if (onOpenContract) {
+          onOpenContract(res.slug);
+        } else {
+          window.location.assign(`/contrato/${encodeURIComponent(res.slug)}`);
+        }
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : 'Não foi possível preparar seu contrato agora. Tente novamente em instantes.'
+      );
+    } finally {
+      setStartingPlanKey(null);
+    }
   };
 
   return (
@@ -886,21 +905,17 @@ export const SalesPage: React.FC<SalesPageProps> = ({ settings, onNavigate }) =>
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-2 max-w-4xl mx-auto gap-6 lg:gap-8 items-stretch">
             {PARTICIPATION_PLANS.map((plan) => {
-              const href = getCheckoutHref(
-                plan.key,
-                `Plano ${plan.name}`,
-                `R$ ${plan.price}${plan.period}`
-              );
               const isFeatured = Boolean(plan.featured);
+              const isStarting = startingPlanKey === plan.contractPlanKey;
 
               return (
                 <article
                   key={plan.key}
-                  className={`rounded-[2rem] p-7 sm:p-8 flex flex-col justify-between transition-transform duration-200 ${
+                  className={`rounded-[2rem] p-7 sm:p-9 flex flex-col justify-between transition-transform duration-200 ${
                     isFeatured
-                      ? 'bg-[#0B3B24] text-white border-2 border-[#25D366] shadow-[0_24px_60px_rgba(11,59,36,0.22)] lg:-translate-y-2'
+                      ? 'bg-[#0B3B24] text-white border-2 border-[#25D366] shadow-[0_24px_60px_rgba(11,59,36,0.22)] md:-translate-y-1.5'
                       : 'bg-[#F8FAF8] text-[#0C261A] border-2 border-[#0B3B24]/45 shadow-[0_12px_32px_rgba(11,59,36,0.09)]'
                   }`}
                 >
@@ -997,20 +1012,37 @@ export const SalesPage: React.FC<SalesPageProps> = ({ settings, onNavigate }) =>
                     </ul>
                   </div>
 
-                  <div className="mt-8 pt-2">
-                    <a
-                      href={href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`w-full min-h-[52px] px-5 py-3.5 rounded-full text-xs font-extrabold uppercase tracking-[0.12em] flex items-center justify-center gap-2 text-center leading-snug transition-all ${
+                  <div className="mt-8 pt-2 space-y-2.5">
+                    <button
+                      type="button"
+                      disabled={Boolean(startingPlanKey)}
+                      onClick={() => handleStartPlanContract(plan)}
+                      className={`w-full min-h-[52px] px-5 py-3.5 rounded-full text-xs font-extrabold uppercase tracking-[0.12em] flex items-center justify-center gap-2 text-center leading-snug transition-all cursor-pointer disabled:opacity-70 ${
                         isFeatured
                           ? 'bg-[#25D366] hover:bg-[#1ebe5d] text-[#072012] shadow-[0_12px_28px_rgba(37,211,102,0.3)]'
                           : 'bg-[#0B3B24] hover:bg-[#125535] text-white'
                       }`}
                     >
-                      <span className="text-center">{plan.ctaLabel}</span>
-                      <ArrowUpRight size={15} className="shrink-0" />
-                    </a>
+                      {isStarting ? (
+                        <>
+                          <Loader2 size={15} className="animate-spin shrink-0" />
+                          <span>Preparando contrato...</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-center">{plan.ctaLabel}</span>
+                          <ArrowUpRight size={15} className="shrink-0" />
+                        </>
+                      )}
+                    </button>
+                    <p
+                      className={`text-[11px] font-medium text-center flex items-center justify-center gap-1.5 ${
+                        isFeatured ? 'text-white/70' : 'text-[#476053]'
+                      }`}
+                    >
+                      <FileCheck2 size={12} className={isFeatured ? 'text-[#4ADE80]' : 'text-[#15803D]'} />
+                      <span>1º Contrato eletrônico · 2º Pagamento seguro via Asaas</span>
+                    </p>
                   </div>
                 </article>
               );
@@ -1291,6 +1323,46 @@ export const SalesPage: React.FC<SalesPageProps> = ({ settings, onNavigate }) =>
             >
               <Instagram size={16} />
             </a>
+            {tiktokUrl ? (
+              <a
+                href={tiktokUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="TikTok"
+                title="TikTok"
+                className="w-10 h-10 rounded-full border border-white/25 hover:border-[#4ADE80] hover:text-[#4ADE80] text-white/90 flex items-center justify-center transition-colors"
+              >
+                <TikTokIcon size={16} />
+              </a>
+            ) : (
+              <span
+                aria-label="TikTok"
+                title="TikTok · Link em breve"
+                className="w-10 h-10 rounded-full border border-white/25 text-white/85 flex items-center justify-center"
+              >
+                <TikTokIcon size={16} />
+              </span>
+            )}
+            {youtubeUrl ? (
+              <a
+                href={youtubeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="YouTube"
+                title="YouTube"
+                className="w-10 h-10 rounded-full border border-white/25 hover:border-[#4ADE80] hover:text-[#4ADE80] text-white/90 flex items-center justify-center transition-colors"
+              >
+                <Youtube size={17} />
+              </a>
+            ) : (
+              <span
+                aria-label="YouTube"
+                title="YouTube · Link em breve"
+                className="w-10 h-10 rounded-full border border-white/25 text-white/85 flex items-center justify-center"
+              >
+                <Youtube size={17} />
+              </span>
+            )}
             {generalWhatsappUrl && (
               <a
                 href={generalWhatsappUrl}
